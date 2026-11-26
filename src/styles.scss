@@ -9022,3 +9022,42 @@ code {
     opacity: 0.8;
   }
 }
+
+/* Areas: on/off switch (an area that's off is hidden for scheduling until it's ready). */
+.area-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  color: var(--at-muted);
+  &:disabled { opacity: 0.6; }
+  .area-switch-track {
+    position: relative;
+    width: 44px;
+    height: 26px;
+    border-radius: 999px;
+    background: rgba(120, 120, 128, 0.28);
+    transition: background 0.2s ease;
+  }
+  .area-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    transition: transform 0.2s ease;
+  }
+  &.on {
+    color: var(--at-green, #248a3d);
+    .area-switch-track { background: #34c759; }
+    .area-switch-knob { transform: translateX(18px); }
+  }
+}
+tr.area-off td { opacity: 0.55; }
+tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:has(.area-switch) { opacity: 1; }

@@ -76,7 +76,7 @@
     <select id="stArea" class="form-select" [(ngModel)]="areaFilter" (ngModelChange)="load()">
       <option [ngValue]="null">All areas</option>
       @for (a of areas(); track a.id) {
-        <option [ngValue]="a.id">{{ a.name }}</option>
+        <option [ngValue]="a.id">{{ a.name }}{{ a.active ? '' : ' (off)' }}</option>
       }
     </select>
   </div>
@@ -191,7 +191,7 @@
                 [class.is-invalid]="form.controls.areaId.touched && form.controls.areaId.invalid">
           <option [ngValue]="null">Select area…</option>
           @for (a of areas(); track a.id) {
-            <option [ngValue]="a.id">{{ a.name }}</option>
+            <option [ngValue]="a.id">{{ a.name }}{{ a.active ? '' : ' (off)' }}</option>
           }
         </select>
         <div class="invalid-feedback">Pick the area this store belongs to.</div>

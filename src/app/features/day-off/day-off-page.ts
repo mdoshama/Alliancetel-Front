@@ -732,7 +732,7 @@ export class DayOffPage implements OnInit {
   ngOnInit(): void {
     // Their regular days off and usual days off come with their profile; a manager may have changed them.
     this.auth.refresh().subscribe({ error: () => undefined });
-    this.api.areas().subscribe((list) => this.areas.set(list));
+    this.api.areas().subscribe((list) => this.areas.set(list.filter((a) => a.active)));
     this.api.dayOffWindow().subscribe({ next: (w) => this.portal.set(w), error: () => this.portal.set(null) });
     this.load();
     this.loadExtraDays();

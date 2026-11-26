@@ -110,13 +110,39 @@ export class AreasPage implements OnInit {
     });
   }
 
+  protected readonly toggling = signal<number | null>(null);
+
+  /** Turns an area on (shown for scheduling everywhere) or off (hidden until it's ready). */
+  protected async toggle(area: Area): Promise<void> {
+    const on = !area.active;
+    if (!on) {
+      const ok = await this.confirm.ask({
+        title: `Turn off ${area.name}?`,
+        message: 'Hidden from schedules, day-off requests, time clock and dashboard until you turn it on.',
+        icon: 'bi-toggle-off',
+        notes: ['Its stores and employees stay. You can still set them up.'],
+        confirmText: 'Turn off',
+      });
+      if (!ok) return;
+    }
+    this.toggling.set(area.id);
+    this.api.updateArea(area.id, { name: area.name, description: area.description ?? null, active: on }).subscribe({
+      next: (saved) => {
+        this.toggling.set(null);
+        this.areas.update((list) => list.map((a) => (a.id === saved.id ? { ...a, active: saved.active } : a)));
+        this.toast.success(`${saved.name} is ${saved.active ? 'on' : 'off'}.`);
+      },
+      error: () => this.toggling.set(null),
+    });
+  }
+
   protected async remove(area: Area): Promise<void> {
     const ok = await this.confirm.ask({
       title: `Delete ${area.name}?`,
       message: 'This permanently removes the area.',
       icon: 'bi-trash',
       tone: 'danger',
-      notes: ['Only when no one is assigned. Otherwise mark it inactive.'],
+      notes: ['Only when no one is assigned. Otherwise turn it off.'],
       confirmText: 'Delete area',
     });
     if (!ok) {

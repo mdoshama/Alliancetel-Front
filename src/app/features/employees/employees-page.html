@@ -4,7 +4,7 @@
     <select id="fArea" class="form-select" [(ngModel)]="areaFilter" (ngModelChange)="onAreaFilterChange()">
       <option [ngValue]="null">All areas</option>
       @for (a of areas(); track a.id) {
-        <option [ngValue]="a.id">{{ a.name }}</option>
+        <option [ngValue]="a.id">{{ a.name }}{{ a.active ? '' : ' (off)' }}</option>
       }
     </select>
   </div>
@@ -390,7 +390,7 @@
                 [class.is-invalid]="form.controls.areaId.touched && areaRequired() && form.controls.areaId.value == null">
           <option [ngValue]="null">Select area…</option>
           @for (a of areas(); track a.id) {
-            <option [ngValue]="a.id">{{ a.name }}</option>
+            <option [ngValue]="a.id">{{ a.name }}{{ a.active ? '' : ' (off)' }}</option>
           }
         </select>
         <div class="invalid-feedback">Managers and employees need an area.</div>
