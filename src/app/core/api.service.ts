@@ -32,6 +32,7 @@ import {
   UpcomingBirthday,
   RequestWindow,
   TimeClockDay,
+  OutReason,
   TimeClockRow,
   PortalMode,
   WeekRequestStatus,
@@ -290,6 +291,18 @@ export class ApiService {
   }
   deleteTime(entryId: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/time-clock/${entryId}`);
+  }
+  /** Someone scheduled isn't coming in; optionally who covers at their store. */
+  markOut(body: { employeeId: number; date: string; reason: OutReason; coverEmployeeId?: number | null; note?: string | null }): Observable<void> {
+    return this.http.post<void>(`${this.base}/time-clock/day/out`, body);
+  }
+  /** Puts someone to work at a store that day (covering, moved, back on). */
+  placeOnDay(body: { employeeId: number; date: string; storeId: number }): Observable<void> {
+    return this.http.post<void>(`${this.base}/time-clock/day/place`, body);
+  }
+  /** Sends the day's changes to the people whose days changed. */
+  publishDayChanges(areaId: number | null, date: string): Observable<{ people: number }> {
+    return this.http.post<{ people: number }>(`${this.base}/time-clock/day/publish`, { areaId, date });
   }
   /** Managers: who has sent their day-off request for the week. */
   /** Managers and admins: someone works all 7 days of that week (on), or back to their usual days (off). */

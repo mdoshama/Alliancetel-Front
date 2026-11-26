@@ -817,7 +817,33 @@ export interface TimeClockRow {
   /** Scheduled, the store is open past the grace period, and nobody clocked them in. */
   missing: boolean;
   hoursWorked: number | null;
+  /** MANAGER, MARKET_MANAGER or EMPLOYEE. */
+  role: string | null;
+  trainee: boolean;
+  areaId: number | null;
+  homeStoreId: number | null;
+  /** Why their day was changed that day: "Sick", "Covering for Ana Lopez"... */
+  dayNote: string | null;
+  /** Their day changed and the team hasn't been sent the change yet. */
+  changed: boolean;
 }
+
+/** A store on the Time Clock day: hours and how many work there against its minimum. */
+export interface TimeClockStore {
+  id: number;
+  name: string;
+  color: string | null;
+  areaId: number | null;
+  areaName: string | null;
+  address: string | null;
+  open: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  working: number;
+  minimum: number;
+}
+
+export type OutReason = 'SICK' | 'EMERGENCY' | 'NO_SHOW' | 'OTHER';
 
 export interface TimeClockDay {
   date: string;
@@ -831,6 +857,15 @@ export interface TimeClockDay {
   graceMinutes: number;
   rows: TimeClockRow[];
   others: TimeClockRow[];
+  /** Back office, managers and admins can change who works that day. */
+  canChange: boolean;
+  /** Today or later, on a published schedule. */
+  changeable: boolean;
+  /** People whose day changed and who haven't been told yet. */
+  pendingChanges: number;
+  /** Taken off the day (sick, no show...). */
+  out: TimeClockRow[];
+  stores: TimeClockStore[];
 }
 
 /** A date stores are closed (a holiday), with the stores closed that day. */
