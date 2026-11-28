@@ -7219,6 +7219,11 @@ app-day-off-page {
     text-decoration: line-through;
   }
 
+  &.is-to.is-waiting {
+    color: #fff;
+    background: var(--dp-red);
+  }
+
   &.is-to {
     color: #fff;
     background: var(--dp-open);
@@ -7232,11 +7237,20 @@ app-day-off-page {
 }
 
 .dp-swap-both {
-  padding: 0;
+  padding: 0.3rem 0.75rem;
+  border: 1.5px solid var(--dp-red);
+  border-radius: 999px;
   color: var(--dp-red);
-  font-size: 0.78rem;
+  background: #fff;
+  font-size: 0.82rem;
   font-weight: 600;
-  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover,
+  &:active {
+    color: #fff;
+    background: var(--dp-red);
+  }
 }
 
 /* ---------- Emergency ---------- */

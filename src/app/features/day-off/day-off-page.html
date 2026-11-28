@@ -281,7 +281,7 @@
         <ul class="rg-days">
           @for (r of g.items; track r.id) {
             <li class="rg-day" [class.is-pending]="r.status === 'PENDING'">
-              <span class="rg-date" [class.is-emergency]="r.emergency">
+              <span class="rg-date" [class.is-emergency]="r.emergency || (r.heldForEmergency && !r.regular && !r.reserved)">
                 <span>{{ format(r.date, { weekday: 'short' }) }}</span>
                 <strong>{{ format(r.date, { day: 'numeric' }) }}</strong>
                 <span>{{ format(r.date, { month: 'short' }) }}</span>
@@ -289,8 +289,8 @@
               <div class="rg-day-main">
                 <div class="d-flex flex-wrap align-items-center gap-1">
                   @if (r.companion) { <span class="companion-badge"><i class="bi bi-calendar-check"></i> {{ companionLabel(r.companion) }}</span> }
-                  @else if (r.heldForEmergency) { <span class="companion-badge"><i class="bi bi-calendar-check"></i> {{ r.regular ? 'Regular day off' : r.reserved ? 'Given by the system' : 'Asked for' }}</span> }
-                  @if (r.emergency) { <span class="emergency-badge"><i class="bi bi-exclamation-octagon-fill"></i> Emergency</span> }
+                  @else if (r.heldForEmergency && (r.regular || r.reserved)) { <span class="companion-badge"><i class="bi bi-calendar-check"></i> {{ r.regular ? 'Regular day off' : 'Given by the system' }}</span> }
+                  @if (r.emergency || (r.heldForEmergency && !r.regular && !r.reserved)) { <span class="emergency-badge"><i class="bi bi-exclamation-octagon-fill"></i> Emergency</span> }
                   @if (r.status === 'APPROVED') {
                     <span class="badge status-badge status-APPROVED"><i class="bi bi-check-circle-fill me-1"></i>Approved</span>
                   } @else if (r.status === 'PENDING' && r.heldForEmergency) {
@@ -303,7 +303,7 @@
                     <span class="badge status-badge status-REJECTED">Rejected</span>
                   }
                   @if (r.heldForEmergency) {
-                    <span class="small text-muted-2">Not asked · held with the emergency</span>
+                    <span class="small text-muted-2">{{ r.regular || r.reserved ? 'Not asked · held with the emergency' : (r.reason || 'Same emergency request') }}</span>
                   } @else if (r.companion) {
                     <span class="small text-muted-2">Same week as the emergency</span>
                   } @else {
@@ -506,19 +506,18 @@
       <span><i class="dp-sw is-open"></i>Open</span>
       <span><i class="dp-sw is-mine"></i>Off</span>
       @if (pickerRegular().length) { <span><i class="dp-sw is-regular"></i>Regular</span> }
-      <span><i class="dp-sw is-full"></i>Full</span>
+      <span><i class="dp-sw is-full"></i>Full / taken</span>
     </div>
 
     <!-- What's about to change -->
-    @if (swaps().length) {
+    @if (swaps().length && !formEmergencyDays().size) {
       <div class="dp-swap">
         @for (sw of swaps(); track sw.from) {
           <div class="dp-swap-row">
             <span class="dp-swap-day is-from">{{ dayNum(sw.from) }}</span>
             <i class="bi bi-arrow-right"></i>
             @if (sw.to) {
-              <span class="dp-swap-day is-to">{{ dayNum(sw.to) }}</span>
-              <button type="button" class="btn btn-link btn-sm dp-swap-both" (click)="keepBoth(sw.to)">Need both? Emergency</button>
+              <span class="dp-swap-day is-to" [class.is-waiting]="formEmergencyDays().size > 0">{{ dayNum(sw.to) }}</span>
             } @else if (selfAction() === 'cancel') {
               <span class="dp-swap-day is-work"><i class="bi bi-briefcase me-1"></i>Work</span>
             } @else {
@@ -527,10 +526,11 @@
           </div>
         }
       </div>
-    } @else if (formWeekLoaded() && !formDays().size && !formEmergencyDays().size && !madeWeek(formWeek())) {
+    } @else if (!swaps().length && formWeekLoaded() && !formDays().size && !formEmergencyDays().size && !madeWeek(formWeek())) {
       <p class="dp-hint">
-        @if (keptOff().length) { Tap a new day to change{{ keptOff().some(c => c.kind === 'ASKED') ? ' · tap your day to cancel' : '' }} }
-        @else { Tap {{ maxDaysPerWeek() === 1 ? 'a day' : 'up to ' + maxDaysPerWeek() + ' days' }} }
+        @if (keptOff().some(c => c.kind === 'ASKED')) { Tap your day to change it · more days = emergency }
+        @else if (keptOff().length) { Tap a new day to change }
+        @else { Tap the days you need · more than {{ maxDaysPerWeek() }} = emergency }
       </p>
     }
   } @else {
@@ -551,7 +551,7 @@
             @if (formEmergencyDays().has(d)) { <i class="bi bi-exclamation-octagon-fill"></i> }
             @else if (formDays().has(d)) { <i class="bi bi-check-lg"></i> }
             @else if (myRequestOn(d); as mine) { <span class="dp-state-text">{{ mine.status === 'REJECTED' ? 'Again' : mine.regular ? 'Regular' : 'Off' }}</span> }
-            @else if (takenBy(d)) { <span class="dp-state-text">{{ formTaken().get(d)?.full ? 'Full' : 'Taken' }}</span> }
+            @else if (takenBy(d)) { <span class="dp-state-text">{{ formTaken().get(d)?.full ? 'Full' : formTaken().get(d)?.takenBy ? formTaken().get(d)?.takenBy + ' is off' : 'Taken' }}</span> }
             @else if (!dayDisabled(d)) { <span class="dp-state-text">Open</span> }
           </span>
         </button>
@@ -575,10 +575,18 @@
       <div class="dp-emergency-head">
         <i class="bi bi-exclamation-octagon-fill"></i>
         <strong>Emergency</strong>
-        @for (d of formEmergencyDays(); track d) {
-          <button type="button" class="dp-emergency-chip" (click)="toggleDay(d)" [attr.aria-label]="'Remove ' + d">
-            {{ dayNum(d) }} <i class="bi bi-x"></i>
-          </button>
+        @if (inline()) {
+          @for (d of emergencyAllDays(); track d) {
+            <button type="button" class="dp-emergency-chip" (click)="toggleDay(d)" [attr.aria-label]="'Remove ' + d">
+              {{ dayNum(d) }} <i class="bi bi-x"></i>
+            </button>
+          }
+        } @else {
+          @for (d of formEmergencyDays(); track d) {
+            <button type="button" class="dp-emergency-chip" (click)="toggleDay(d)" [attr.aria-label]="'Remove ' + d">
+              {{ dayNum(d) }} <i class="bi bi-x"></i>
+            </button>
+          }
         }
         <span class="dp-emergency-who">Manager approves</span>
       </div>
@@ -596,10 +604,13 @@
               [disabled]="saving() || selfAction() === 'none' || swapIncomplete() || reasonMissing() || !!reasonError()" (click)="submit()">
         @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
         @switch (selfAction()) {
-          @case ('change') { <i class="bi bi-arrow-left-right me-1"></i>Change day off }
+          @case ('change') {
+            @if (formEmergencyDays().size) { <i class="bi bi-send me-1"></i>Send all for approval }
+            @else { <i class="bi bi-arrow-left-right me-1"></i>Change day off }
+          }
           @case ('cancel') { <i class="bi bi-calendar-x me-1"></i>Cancel day off }
           @case ('emergency') { <i class="bi bi-send me-1"></i>Send emergency }
-          @case ('both') { <i class="bi bi-send me-1"></i>Request + emergency }
+          @case ('both') { <i class="bi bi-send me-1"></i>Send all for approval }
           @default { <i class="bi bi-check-lg me-1"></i>Request day off }
         }
       </button>
