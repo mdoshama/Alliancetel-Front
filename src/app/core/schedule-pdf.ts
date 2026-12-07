@@ -22,7 +22,7 @@ export function workingVsNeeded(s: Schedule): { working: number; needed: number;
   });
 }
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 /** Dark, high-contrast palette for print: navy ink, slate lines, strong status colors. */
 const INK: Rgb = [15, 23, 42];
@@ -42,13 +42,13 @@ const NAVY_2: Rgb = [30, 41, 59];
 const GRID: Rgb = [203, 213, 225];
 
 /** Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color. */
-type RoleKind = 'MANAGER' | 'EMPLOYEE' | 'TRAINEE';
-const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = {
+export type RoleKind = 'MANAGER' | 'EMPLOYEE' | 'TRAINEE';
+export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = {
   MANAGER: { fill: [219, 234, 254], alt: [204, 225, 253], edge: [29, 78, 216] },
   EMPLOYEE: { fill: [240, 253, 244], alt: [220, 247, 230], edge: [21, 128, 61] },
   TRAINEE: { fill: [243, 232, 255], alt: [233, 215, 254], edge: [126, 34, 206] },
 };
-const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
+export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
   (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
 
 /**
@@ -474,7 +474,7 @@ export function storeDetails(s: Schedule): { title: string; color: string; days:
 }
 
 /** The store's hours on a date (hours are listed by weekday). */
-function hoursOn(hours: DayHours[], date: string): DayHours | undefined {
+export function hoursOn(hours: DayHours[], date: string): DayHours | undefined {
   const day = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][
     new Date(date + 'T00:00:00').getDay()
   ];
@@ -482,13 +482,13 @@ function hoursOn(hours: DayHours[], date: string): DayHours | undefined {
 }
 
 /** "Aisha Khan" → "Aisha K." so a day's team fits in its cell. */
-function shortName(full: string): string {
+export function shortName(full: string): string {
   const parts = full.trim().split(/\s+/);
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : full;
 }
 
 /** A store color (e.g. "#2563EB") as RGB; slate gray if it isn't a valid color. */
-function rgb(hex: string | null | undefined): Rgb {
+export function rgb(hex: string | null | undefined): Rgb {
   const m = /^#?([0-9a-f]{6})$/i.exec((hex ?? '').trim());
   if (!m) {
     return [100, 116, 139];

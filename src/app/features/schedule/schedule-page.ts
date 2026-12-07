@@ -38,6 +38,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded } from '../../core/schedule-pdf';
+import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 
 const SCHEDULE_VIEW_KEY = 'alliancetel.scheduleView';
 const SCHEDULE_TAB_KEY = 'alliancetel.scheduleTab';
@@ -1786,6 +1787,34 @@ export class SchedulePage implements OnInit {
       this.toast.error("Couldn't create the PDF. Please try again.");
     } finally {
       this.pdfBusy.set(null);
+    }
+  }
+
+  /** The week's days for the "Day image" menu: "Mon" and "Nov 30". */
+  protected readonly imageDays = computed(() =>
+    (this.schedule()?.dates ?? []).map((d) => ({
+      weekday: formatDay(d, { weekday: 'short' }),
+      date: formatDay(d, { month: 'short', day: 'numeric' }),
+    })),
+  );
+  protected readonly imageBusy = signal(false);
+
+  /**
+   * Downloads one day of the tab on screen as a picture (team on the left, stores on the right), ready to post in
+   * the group. Works on every tab, draft or published, so one day can go out before the whole week does.
+   */
+  protected async downloadDayImage(dayIndex: number): Promise<void> {
+    const s = this.schedule();
+    if (!s || this.imageBusy()) {
+      return;
+    }
+    this.imageBusy.set(true);
+    try {
+      await downloadBlob(await buildDayImage(s, dayIndex), dayImageName(s, dayIndex));
+    } catch {
+      this.toast.error("Couldn't create the image. Please try again.");
+    } finally {
+      this.imageBusy.set(false);
     }
   }
 

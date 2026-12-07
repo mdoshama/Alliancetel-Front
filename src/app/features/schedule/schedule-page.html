@@ -105,6 +105,23 @@
         @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-pdf me-1"></i> }
         {{ isDraft() ? 'Download draft PDF' : 'Download PDF' }}
       </button>
+      <!-- One day of this tab as a picture for the group chat. The menu sits outside the scrolling toolbar on phones. -->
+      <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+              data-bs-popper-config='{"strategy":"fixed"}' [disabled]="imageBusy()" title="Download one day as an image">
+        @if (imageBusy()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-image me-1"></i> }
+        Day image
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end day-image-menu">
+        @for (d of imageDays(); track $index) {
+          <li>
+            <button type="button" class="dropdown-item" (click)="downloadDayImage($index)">
+              <span class="fw-semibold">{{ d.weekday }}</span>
+              <span class="text-muted-2 ms-2">{{ d.date }}</span>
+              <i class="bi bi-download ms-auto"></i>
+            </button>
+          </li>
+        }
+      </ul>
     }
     @if (schedule()?.status === 'PUBLISHED') {
       <button type="button" class="btn btn-outline-primary" [disabled]="pdfBusy() !== null" (click)="sharePdf()"
