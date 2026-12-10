@@ -56,7 +56,8 @@ export class AuthService {
     if (u?.role === 'MARKET_MANAGER') return this.managedAreas().find((a) => a.id === this.areaId())?.name ?? null;
     return u?.areaName ?? null;
   });
-  readonly isEmployee = computed(() => this.role() === 'EMPLOYEE');
+  /** Employees, and Operations people, who use the app like employees (their own schedule and days off). */
+  readonly isEmployee = computed(() => this.role() === 'EMPLOYEE' || this.role() === 'OPERATIONS');
   readonly isBackOffice = computed(() => this.role() === 'BACK_OFFICE');
   /** Admins and managers can build schedules and decide on requests. */
   readonly canManage = computed(() => this.isAdmin() || this.isManager());
@@ -73,7 +74,13 @@ export class AuthService {
   /** A Market Manager can go wherever a manager can. */
   hasRole(...roles: Role[]): boolean {
     const role = this.role();
-    return role !== null && (roles.includes(role) || (role === 'MARKET_MANAGER' && roles.includes('MANAGER')));
+    return (
+      role !== null &&
+      (roles.includes(role) ||
+        (role === 'MARKET_MANAGER' && roles.includes('MANAGER')) ||
+        // Operations people go wherever an employee can.
+        (role === 'OPERATIONS' && roles.includes('EMPLOYEE')))
+    );
   }
 
   /** Market Managers: switch the area the app works in. */

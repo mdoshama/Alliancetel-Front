@@ -1,5 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of, switchMap } from 'rxjs';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -93,6 +93,7 @@ interface FillGap {
   candidates: FillCandidate[];
 }
 
+/** Label of a store-less work day: Operations people just work, with the store they visit if they marked one. */
 interface StoreBoardRow {
   storeId: number | null;
   /** Set on the first store of each sub area (areas split into sub areas): the heading above it. */
@@ -112,9 +113,10 @@ function hasBlank(r: EmployeeRow): boolean {
   return r.days.some((c) => c.type === 'UNSET');
 }
 
-/** 0 = managers (on top), 1 = employees, 2 = trainees (at the bottom). */
+/** 0 = managers (on top), 1 = operations, 2 = employees, 3 = trainees (at the bottom). */
 export function rowGroup(r: { role: string; trainee?: boolean }): number {
-  return (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 0 : r.trainee ? 2 : 1;
+  if (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') return 0;
+  return r.role === 'OPERATIONS' ? 1 : r.trainee ? 3 : 2;
 }
 
 @Component({
@@ -243,7 +245,7 @@ export class SchedulePage implements OnInit {
   protected readonly storeView = computed(() => {
     const s = this.schedule();
     if (!s) {
-      return { stores: [] as StoreBoardRow[], off: [] as StorePerson[][], blank: [] as StorePerson[][] };
+      return { stores: [] as StoreBoardRow[], off: [] as StorePerson[][], blank: [] as StorePerson[][], ops: [] as StorePerson[][] };
     }
     const filter = this.storeFilter();
     const subFilter = this.activeSubArea();
@@ -309,8 +311,80 @@ export class SchedulePage implements OnInit {
         .map((r) => ({ row: r, dayIndex: i, cell: r.days[i] }))
         .sort(byName),
     );
-    return { stores, off, blank };
+    // Operations people work with no store: one row of their own, not under any store.
+    const ops = s.dates.map((_, i) =>
+      s.rows
+        .filter((r) => r.storeless && r.days[i].type === 'WORK')
+        .map((r) => ({ row: r, dayIndex: i, cell: r.days[i] }))
+        .sort(byName),
+    );
+    return { stores, off, blank, ops };
   });
+
+  /** There is at least one Operations person working this week (the By store view gets an Operations row). */
+  protected readonly hasOps = computed(() => this.storeView().ops.some((list) => list.length > 0));
+
+  // ---------- Operations (no store): each day is Work or Off, with an optional store visit ----------
+
+  /** The Operations day open in its small dialog. */
+  protected readonly opsDay = signal<{ employeeId: number; dayIndex: number } | null>(null);
+  protected opsType: 'WORK' | 'OFF' = 'WORK';
+  protected opsVisit: number | null = null;
+
+  /** Stores an Operations person can visit: the schedule's area. */
+  protected readonly opsStores = computed(() => this.schedule()?.stores ?? []);
+
+  /** What an Operations work day says: just Work, or the store they visit. */
+  protected opsLabel(cell: DayCell): string {
+    return cell.visitStoreName ? `Work · visiting ${cell.visitStoreName}` : 'Work';
+  }
+
+  /** That day, re-read from the latest schedule. */
+  protected readonly opsCell = computed(() => {
+    const o = this.opsDay();
+    const row = o && this.schedule()?.rows.find((r) => r.employeeId === o.employeeId);
+    return o && row ? { row, cell: row.days[o.dayIndex] } : null;
+  });
+
+  /**
+   * Who can mark a store visit on an Operations work day: a manager or admin (draft or published), and the person
+   * themselves once the week is published.
+   */
+  protected canVisit(row: EmployeeRow, cell: DayCell): boolean {
+    const s = this.schedule();
+    if (!s || !row.storeless || cell.type !== 'WORK') return false;
+    return this.canEdit() || (s.status === 'PUBLISHED' && (this.canChange() || row.employeeId === this.auth.user()?.id));
+  }
+
+  /** A cell that does something when clicked. */
+  protected canOpen(row: EmployeeRow, cell: DayCell): boolean {
+    return this.canEdit() || this.canRevoke(cell) || this.canVisit(row, cell);
+  }
+
+  protected saveOpsDay(): void {
+    const s = this.schedule();
+    const o = this.opsCell();
+    if (!s || !o) return;
+    const typeChanged = this.canEdit() && (this.opsType === 'WORK') !== (o.cell.type === 'WORK');
+    const visit = this.opsType === 'WORK' ? this.opsVisit : null;
+    const visitChanged = this.opsType === 'WORK' && visit !== (o.cell.visitStoreId ?? null);
+    if (!typeChanged && !visitChanged) {
+      this.opsDay.set(null);
+      return;
+    }
+    this.working.set(true);
+    (typeChanged ? this.api.updateScheduleEntry(s.id, o.cell.entryId, this.opsType, null) : of(s))
+      .pipe(switchMap((r) => (visitChanged ? this.api.setScheduleVisit(r.id, o.cell.entryId, visit) : of(r))))
+      .subscribe({
+        next: (r) => {
+          this.schedule.set(r);
+          this.working.set(false);
+          this.opsDay.set(null);
+          this.toast.success('Day updated.');
+        },
+        error: () => this.working.set(false),
+      });
+  }
 
   /** "Maria Garcia" → "Maria G." for the compact store view. */
   protected shortName(name: string): string {
@@ -513,8 +587,62 @@ export class SchedulePage implements OnInit {
     );
   });
 
-  /** The sub area heading above the first row of each group (empty when the area isn't split). */
-  protected readonly rowHeads = computed(() => subAreaHeads(this.schedule() ?? {}, this.visibleRows()));
+  /**
+   * The sub area groups of the rows on screen (empty when the area isn't split): the heading above the first row of
+   * each group, which group every row is in, and how many of the group work each day.
+   */
+  protected readonly rowGroups = computed(() => {
+    const rows = this.visibleRows();
+    const heads = subAreaHeads(this.schedule() ?? {}, rows);
+    const groupOf = new Map<number, string>();
+    const working = new Map<string, number[]>();
+    let current = '';
+    for (const r of rows) {
+      const head = heads.get(r.employeeId);
+      if (head) {
+        current = head.name;
+        working.set(current, r.days.map(() => 0));
+      }
+      groupOf.set(r.employeeId, current);
+      const w = working.get(current);
+      if (w) {
+        r.days.forEach((c, i) => {
+          if (c.type === 'WORK') w[i]++;
+        });
+      }
+    }
+    return { heads, groupOf, working };
+  });
+
+  /** Sub area groups folded away on the By employee view (by heading). */
+  protected readonly collapsedGroups = signal<ReadonlySet<string>>(new Set());
+
+  protected toggleGroup(name: string): void {
+    this.collapsedGroups.update((set) => {
+      const next = new Set(set);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
+
+  /** A row whose sub area group is folded (never while searching for someone). */
+  protected rowHidden(row: EmployeeRow): boolean {
+    const group = this.rowGroups().groupOf.get(row.employeeId);
+    return !!group && this.personSearch().trim() === '' && this.collapsedGroups().has(group);
+  }
+
+  /** The sub area pills above the grid: each sub area and the floaters, with how many people each has this week. */
+  protected readonly subAreaPills = computed(() => {
+    const s = this.schedule();
+    const subs = s?.subAreas ?? [];
+    if (!s || subs.length === 0) return [];
+    const count = (id: number) => s.rows.filter((r) => (r.subAreaId ?? 0) === id).length;
+    return [
+      ...subs.map((x) => ({ id: x.id, name: x.name, count: count(x.id) })),
+      { id: 0, name: 'Floaters', count: s.rows.filter((r) => !subs.some((x) => x.id === r.subAreaId)).length },
+    ];
+  });
 
   /** Finds people on the grid by name or code; in the By store view, others are dimmed. */
   protected readonly personSearch = signal('');
@@ -1939,6 +2067,9 @@ export class SchedulePage implements OnInit {
 
   /** Hover text for a person: code, role at their store and what that means. */
   protected personTitle(row: EmployeeRow): string {
+    if (row.storeless) {
+      return `${row.employeeName} (${row.employeeCode}) · Operations: Work or Off, no store`;
+    }
     const where = row.homeStoreName ? ` at ${row.homeStoreName}` : '';
     return `${row.employeeName} (${row.employeeCode}) · ${this.storeRoleLabels[row.storeRole]}${where}: ${this.storeRoleHelp[row.storeRole]}`;
   }
@@ -2006,6 +2137,17 @@ export class SchedulePage implements OnInit {
 
   protected openCell(row: EmployeeRow, dayIndex: number): void {
     const cell = row.days[dayIndex];
+    if (row.storeless) {
+      // Operations: no store to pick, just Work or Off and an optional store visit.
+      if (this.canEdit() || this.canVisit(row, cell)) {
+        this.opsType = cell.type === 'WORK' ? 'WORK' : 'OFF';
+        this.opsVisit = cell.visitStoreId ?? null;
+        this.opsDay.set({ employeeId: row.employeeId, dayIndex });
+      } else if (cell.type === 'REQUESTED_OFF' && this.canRevoke(cell)) {
+        void this.revokeDayOff(row, cell);
+      }
+      return;
+    }
     if (this.isHandDraft()) {
       // Drafts: a simple picker (a store, Off, or Empty). Every day is the manager's, an approved day off too.
       if (this.canEdit()) {

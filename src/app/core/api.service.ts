@@ -75,6 +75,11 @@ export class ApiService {
     return this.http.delete<void>(`${this.base}/areas/${id}`);
   }
 
+  /** Operations people: the store they visit on a work day (null clears it). */
+  setScheduleVisit(scheduleId: number, entryId: number, storeId: number | null): Observable<Schedule> {
+    return this.http.put<Schedule>(`${this.base}/schedules/${scheduleId}/entries/${entryId}/visit`, { storeId });
+  }
+
   // Sub areas (groups inside a big area)
   subAreas(areaId: number): Observable<SubArea[]> {
     return this.http.get<SubArea[]>(`${this.base}/areas/${areaId}/sub-areas`);
@@ -84,6 +89,10 @@ export class ApiService {
   }
   renameSubArea(areaId: number, id: number, name: string): Observable<SubArea> {
     return this.http.put<SubArea>(`${this.base}/areas/${areaId}/sub-areas/${id}`, { name });
+  }
+  /** Puts several people and stores in one sub area at once (subAreaId 0 = none: floaters). */
+  assignSubArea(areaId: number, body: { subAreaId: number; employeeIds: number[]; storeIds: number[] }): Observable<SubArea[]> {
+    return this.http.post<SubArea[]>(`${this.base}/areas/${areaId}/sub-areas/assign`, body);
   }
   deleteSubArea(areaId: number, id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/areas/${areaId}/sub-areas/${id}`);

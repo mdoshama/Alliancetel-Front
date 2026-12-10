@@ -78,7 +78,7 @@ export class Shell {
       title: s.title,
       items: s.items
         .filter((i) => role !== null && this.auth.hasRole(...i.roles))
-        .map((i) => ({ ...i, label: role === 'EMPLOYEE' && i.employeeLabel ? i.employeeLabel : i.label })),
+        .map((i) => ({ ...i, label: this.auth.isEmployee() && i.employeeLabel ? i.employeeLabel : i.label })),
     })).filter((s) => s.items.length > 0);
   });
 

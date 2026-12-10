@@ -43,14 +43,16 @@ const NAVY_2: Rgb = [30, 41, 59];
 const GRID: Rgb = [203, 213, 225];
 
 /** Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color. */
-export type RoleKind = 'MANAGER' | 'EMPLOYEE' | 'TRAINEE';
+export type RoleKind = 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'TRAINEE';
 export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = {
   MANAGER: { fill: [219, 234, 254], alt: [204, 225, 253], edge: [29, 78, 216] },
+  OPERATIONS: { fill: [224, 242, 254], alt: [207, 234, 252], edge: [3, 105, 161] },
   EMPLOYEE: { fill: [240, 253, 244], alt: [220, 247, 230], edge: [21, 128, 61] },
   TRAINEE: { fill: [243, 232, 255], alt: [233, 215, 254], edge: [126, 34, 206] },
 };
 export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
-  (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
+  (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.role === 'OPERATIONS' ? 'OPERATIONS'
+    : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
 
 /**
  * Builds the week as a landscape PDF for printing and sharing.
@@ -251,7 +253,15 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       const cell = row.days[data.column.index - 1];
       if (!cell) return;
       const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
-      if (cell.type === 'WORK') {
+      if (cell.type === 'WORK' && row.storeless) {
+        // Operations: just "Work", with the store they visit that day if they marked one.
+        const color = cell.visitStoreColor ?? '#64748B';
+        chip(px, py, pw, ph, wash(color), rgb(color));
+        write('Work', px + 8, y + h / 2 - (cell.visitStoreName ? 4.5 : 0), 8, INK, true, pw - 10);
+        if (cell.visitStoreName) {
+          write(`Visit · ${cell.visitStoreName}`, px + 8, y + h / 2 + 5.5, 7, MUTED, false, pw - 10);
+        }
+      } else if (cell.type === 'WORK') {
         chip(px, py, pw, ph, wash(cell.storeColor), rgb(cell.storeColor));
         write(cell.storeName ?? 'Work', px + 8, y + h / 2 - 4.5, 8, INK, true, pw - 10);
         if (cell.opensAt && cell.closesAt) {
@@ -299,11 +309,11 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   doc.setTextColor(...INK);
   doc.text('KEY', kx, ky + 1);
   kx += doc.getTextWidth('KEY') + 12;
-  const kinds: RoleKind[] = ['MANAGER', 'EMPLOYEE', 'TRAINEE'];
+  const kinds: RoleKind[] = ['MANAGER', 'OPERATIONS', 'EMPLOYEE', 'TRAINEE'];
   for (const k of kinds) {
     if (s.rows.some((r) => roleKind(r) === k)) {
       const st = ROLE_STYLE[k];
-      key(k === 'MANAGER' ? 'Manager' : k === 'TRAINEE' ? 'Trainee' : 'Employee', st.fill, st.edge);
+      key(k === 'MANAGER' ? 'Manager' : k === 'OPERATIONS' ? 'Operations' : k === 'TRAINEE' ? 'Trainee' : 'Employee', st.fill, st.edge);
     }
   }
   for (const st of s.stores) {

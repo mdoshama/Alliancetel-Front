@@ -3,17 +3,18 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
-import { Area, SubArea } from '../../core/models';
+import { Area } from '../../core/models';
 import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { Pagination } from '../../shared/pagination';
+import { SubAreaBoard } from './sub-area-board';
 import { applyServerErrors, clean, fieldError, notBlank, placeName, safeText } from '../../core/validation';
 import { matchesSearch, savePageSize, savedPageSize, slicePage } from '../../core/paging';
 
 @Component({
   selector: 'app-areas-page',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, Modal, Pagination],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, Modal, Pagination, SubAreaBoard],
   templateUrl: './areas-page.html',
 })
 export class AreasPage implements OnInit {
@@ -138,96 +139,12 @@ export class AreasPage implements OnInit {
 
   // ---------- Sub areas (groups inside a big area) ----------
 
-  /** The area whose sub areas are being edited, or null when the dialog is closed. */
+  /** The area whose sub areas are open on the board, or null. */
   protected readonly subAreaOf = signal<Area | null>(null);
-  protected readonly subAreas = signal<SubArea[]>([]);
-  protected readonly subLoading = signal(false);
-  protected readonly subSaving = signal(false);
-  protected readonly newSubName = signal('');
-  /** The sub area being renamed and the name typed so far. */
-  protected readonly renaming = signal<{ id: number; name: string } | null>(null);
-
-  protected openSubAreas(area: Area): void {
-    this.subAreaOf.set(area);
-    this.subAreas.set([]);
-    this.newSubName.set('');
-    this.renaming.set(null);
-    this.loadSubAreas();
-  }
 
   protected closeSubAreas(): void {
     this.subAreaOf.set(null);
     this.load();
-  }
-
-  private loadSubAreas(): void {
-    const area = this.subAreaOf();
-    if (!area) return;
-    this.subLoading.set(true);
-    this.api.subAreas(area.id).subscribe({
-      next: (list) => {
-        this.subAreas.set(list);
-        this.subLoading.set(false);
-      },
-      error: () => this.subLoading.set(false),
-    });
-  }
-
-  protected addSubArea(): void {
-    const area = this.subAreaOf();
-    const name = clean(this.newSubName());
-    if (!area || !name || this.subSaving()) return;
-    this.subSaving.set(true);
-    this.api.createSubArea(area.id, name).subscribe({
-      next: (saved) => {
-        this.subSaving.set(false);
-        this.newSubName.set('');
-        this.toast.success(`${saved.name} added.`);
-        this.loadSubAreas();
-      },
-      error: () => this.subSaving.set(false),
-    });
-  }
-
-  protected startRename(sub: SubArea): void {
-    this.renaming.set({ id: sub.id, name: sub.name });
-  }
-
-  protected typeRename(name: string): void {
-    this.renaming.update((r) => (r ? { ...r, name } : r));
-  }
-
-  protected saveRename(): void {
-    const area = this.subAreaOf();
-    const r = this.renaming();
-    const name = clean(r?.name ?? '');
-    if (!area || !r || !name || this.subSaving()) return;
-    this.subSaving.set(true);
-    this.api.renameSubArea(area.id, r.id, name).subscribe({
-      next: () => {
-        this.subSaving.set(false);
-        this.renaming.set(null);
-        this.loadSubAreas();
-      },
-      error: () => this.subSaving.set(false),
-    });
-  }
-
-  protected async removeSubArea(sub: SubArea): Promise<void> {
-    const area = this.subAreaOf();
-    if (!area) return;
-    const ok = await this.confirm.ask({
-      title: `Delete ${sub.name}?`,
-      message: 'Its people become floaters. Nothing else changes.',
-      icon: 'bi-trash',
-      tone: 'danger',
-      confirmText: 'Delete',
-    });
-    if (!ok) return;
-    this.api.deleteSubArea(area.id, sub.id).subscribe(() => {
-      this.toast.success(`${sub.name} deleted.`);
-      this.loadSubAreas();
-    });
   }
 
   protected async remove(area: Area): Promise<void> {

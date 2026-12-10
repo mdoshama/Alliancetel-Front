@@ -833,16 +833,6 @@
           }
         </select>
       }
-      @if (s.subAreas?.length) {
-        <select class="form-select form-select-sm ms-2" style="width: auto" aria-label="Filter by sub area"
-                [ngModel]="activeSubArea()" (ngModelChange)="subAreaFilter.set($event)">
-          <option [ngValue]="null">All sub areas</option>
-          @for (sa of s.subAreas; track sa.id) {
-            <option [ngValue]="sa.id">{{ sa.name }}</option>
-          }
-          <option [ngValue]="0">No sub area</option>
-        </select>
-      }
       @if (s.rows.length > 5) {
         <div class="input-group input-group-sm grid-search">
           <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
@@ -863,6 +853,21 @@
           <span><span class="day-chip type-OFF">{{ dayTypeLabels['OFF'] }}</span></span>
         }
       </div>
+      @if (subAreaPills().length) {
+        <div class="sub-area-pills w-100" role="radiogroup" aria-label="Sub area">
+          <button type="button" role="radio" [attr.aria-checked]="activeSubArea() === null"
+                  [class.active]="activeSubArea() === null" (click)="subAreaFilter.set(null)">
+            <i class="bi bi-grid-3x3-gap-fill"></i>All<span class="pill-n">{{ s.rows.length }}</span>
+          </button>
+          @for (p of subAreaPills(); track p.id) {
+            <button type="button" role="radio" [attr.aria-checked]="activeSubArea() === p.id"
+                    [class.active]="activeSubArea() === p.id" [class.is-floaters]="p.id === 0"
+                    (click)="subAreaFilter.set(p.id)">
+              @if (p.id === 0) { <i class="bi bi-shuffle"></i> }{{ p.name }}<span class="pill-n">{{ p.count }}</span>
+            </button>
+          }
+        </div>
+      }
       @if (auth.canManage() && legendOpen()) {
       <div class="legend legend-more w-100">
         <span class="legend-key"><i class="bi bi-star-fill" style="color: #e0a100"></i>Primary</span>
@@ -952,7 +957,7 @@
           <tbody>
             @for (st of storeView().stores; track st.storeId) {
               @if (st.head) {
-                <tr class="sub-area-head"><td colspan="8"><i class="bi bi-diagram-3"></i>{{ st.head }}</td></tr>
+                <tr class="sub-area-head is-static"><td colspan="8"><span class="sub-area-title"><i class="bi bi-diagram-3"></i>{{ st.head }}</span></td></tr>
               }
               <tr [class.sb-unassigned]="st.storeId === null">
                 <td class="sb-store" [class.is-target]="!!teamPick() && st.storeId !== null"
@@ -998,6 +1003,20 @@
                       <ng-container *ngTemplateOutlet="personChip; context: { $implicit: p }" />
                     }
                     @if (c.people.length === 0 && !c.closed) { <div class="sb-empty">Nobody</div> }
+                  </td>
+                }
+              </tr>
+            }
+            @if (hasOps()) {
+              <tr class="sb-ops-row">
+                <td class="sb-store">
+                  <div class="fw-semibold"><i class="bi bi-briefcase-fill me-1"></i>Operations</div>
+                </td>
+                @for (list of storeView().ops; track $index) {
+                  <td class="sb-cell">
+                    @for (p of list; track p.row.employeeId) {
+                      <ng-container *ngTemplateOutlet="personChip; context: { $implicit: p }" />
+                    }
                   </td>
                 }
               </tr>
@@ -1052,14 +1071,17 @@
                 (dragstart)="onDragStart($event, p.row, p.dayIndex)" (dragend)="onDragEnd()"
                 (dragover)="onPersonDragOver($event, p.row, p.dayIndex)"
                 (drop)="onPersonDrop($event, p.row, p.dayIndex)"
-                [disabled]="!canEdit() || working()" (click)="$event.stopPropagation(); openCell(p.row, p.dayIndex)"
-                [attr.title]="p.row.employeeName + ' · ' + describe(p.cell) + (canEdit() ? ' · drag to move, click to edit' : '')">
-          <span class="sb-avatar" [class.is-floater]="p.row.storeRole === 'FLOATER'">
+                [disabled]="!canOpen(p.row, p.cell) || working()" (click)="$event.stopPropagation(); openCell(p.row, p.dayIndex)"
+                [attr.title]="p.row.employeeName + ' · ' + (p.row.storeless && p.cell.type === 'WORK' ? opsLabel(p.cell) : describe(p.cell)) + (canEdit() ? ' · drag to move, click to edit' : '')">
+          <span class="sb-avatar" [class.is-floater]="p.row.storeRole === 'FLOATER' && !p.row.storeless" [class.is-ops]="!!p.row.storeless">
             {{ initials(p.row.employeeName) }}
-            @if (isHandDraft()) { <span class="sb-role role-{{ p.row.storeRole ?? 'FLOATER' }}">{{ p.row.storeRole === 'PRIMARY' ? 'P' : p.row.storeRole === 'SECONDARY' ? 'S' : 'F' }}</span> }
+            @if (isHandDraft() && !p.row.storeless) { <span class="sb-role role-{{ p.row.storeRole ?? 'FLOATER' }}">{{ p.row.storeRole === 'PRIMARY' ? 'P' : p.row.storeRole === 'SECONDARY' ? 'S' : 'F' }}</span> }
             @if (p.row.storeRole === 'PRIMARY') { <span class="emp-star"><i class="bi bi-star-fill"></i></span> }
           </span>
           <span class="sb-name">{{ shortName(p.row.employeeName) }}</span>
+          @if (p.row.storeless && p.cell.type === 'WORK' && p.cell.visitStoreName) {
+            <span class="sb-visit" [style.--store-color]="p.cell.visitStoreColor"><i class="bi bi-geo-alt-fill"></i>{{ p.cell.visitStoreName }}</span>
+          }
           @if ((p.row.role === 'MANAGER' || p.row.role === 'MARKET_MANAGER')) { <i class="bi bi-person-badge-fill sb-mgr" title="Manager"></i> }
           @if (p.row.trainee) { <i class="bi bi-mortarboard-fill sb-trn" title="In training"></i> }
           @if (p.cell.type === 'REQUESTED_OFF' && p.cell.offSource) {
@@ -1095,16 +1117,27 @@
           </thead>
           <tbody>
             @for (row of visibleRows(); track row.employeeId) {
-              @if (rowHeads().get(row.employeeId); as head) {
-                <tr class="sub-area-head">
-                  <td colspan="9"><i class="bi bi-diagram-3"></i>{{ head.name }}<span class="sub-area-count">{{ head.count }}</span></td>
+              @if (rowGroups().heads.get(row.employeeId); as head) {
+                <tr class="sub-area-head" [class.is-collapsed]="collapsedGroups().has(head.name)"
+                    (click)="toggleGroup(head.name)" [attr.aria-expanded]="!collapsedGroups().has(head.name)">
+                  <td>
+                    <span class="sub-area-title">
+                      <i class="bi bi-chevron-down sub-area-chevron"></i>{{ head.name }}<span class="sub-area-count">{{ head.count }}</span>
+                    </span>
+                  </td>
+                  <td class="days-col"></td>
+                  @for (n of rowGroups().working.get(head.name) ?? []; track $index) {
+                    <td class="sub-area-day" [attr.title]="n + ' working'"><i class="bi bi-people-fill"></i>{{ n }}</td>
+                  }
                 </tr>
               }
+              @if (!rowHidden(row)) {
               <tr [class.is-me]="row.employeeId === auth.user()?.id" [class.is-manager-row]="(row.role === 'MANAGER' || row.role === 'MARKET_MANAGER')"
                   [class.is-trainee-row]="!!row.trainee">
                 <td>
                   <div class="emp-cell" [attr.title]="auth.isEmployee() ? row.employeeName : personTitle(row)">
-                    <span class="emp-avatar" [class.is-floater]="row.storeRole === 'FLOATER' && !auth.isEmployee()"
+                    <span class="emp-avatar" [class.is-floater]="row.storeRole === 'FLOATER' && !row.storeless && !auth.isEmployee()"
+                          [class.is-ops]="!!row.storeless"
                           [style.--store-color]="storeColor(row.homeStoreId)">
                       {{ initials(row.employeeName) }}
                       @if (row.storeRole === 'PRIMARY' && !auth.isEmployee()) {
@@ -1116,6 +1149,7 @@
                         {{ row.employeeName }}
                         @if ((row.role === 'MANAGER' || row.role === 'MARKET_MANAGER')) { <span class="emp-manager"><i class="bi bi-person-badge-fill"></i> Manager</span> }
                         @if (row.trainee) { <span class="emp-trainee"><i class="bi bi-mortarboard-fill"></i> In training</span> }
+                        @if (row.role === 'OPERATIONS') { <span class="emp-ops-tag"><i class="bi bi-briefcase-fill"></i> Operations</span> }
                         @if (row.employeeId === auth.user()?.id) { <span class="you-tag">You</span> }
                       </div>
                       <!-- Phones: the Days column is hidden to leave room for the week, so the count goes here. -->
@@ -1125,7 +1159,10 @@
                         @if (row.scheduledWorkDays > row.expectedWorkDays && auth.canManage()) { · no day off }
                       </div>
                       <div class="emp-sub" [class.d-none]="auth.isEmployee()">
-                        @switch (row.storeRole) {
+                        @switch (row.storeless ? 'OPS' : row.storeRole) {
+                          @case ('OPS') {
+                            <span class="emp-ops"><i class="bi bi-briefcase-fill"></i> Operations</span>
+                          }
                           @case ('FLOATER') {
                             <span class="emp-floater"><i class="bi bi-shuffle"></i> Floater</span>
                           }
@@ -1169,18 +1206,24 @@
                     <button type="button" class="day-chip type-{{ cell.type }}" [class.editable]="canEdit()"
                             [attr.draggable]="canDrag(cell) ? 'true' : null"
                             (dragstart)="onDragStart($event, row, i)" (dragend)="onDragEnd()"
-                            [class.no-store]="cell.type === 'WORK' && !cell.storeId"
-                            [class.has-store]="cell.type === 'WORK' && !!cell.storeId"
-                            [style.--store-color]="cell.type === 'WORK' ? cell.storeColor : null"
+                            [class.no-store]="cell.type === 'WORK' && !cell.storeId && !row.storeless"
+                            [class.ops-work]="cell.type === 'WORK' && !!row.storeless"
+                            [class.has-store]="cell.type === 'WORK' && (!!cell.storeId || !!cell.visitStoreId)"
+                            [style.--store-color]="cell.type === 'WORK' ? (cell.storeColor ?? cell.visitStoreColor) : null"
                             [class.auto-moved]="cell.autoAssigned"
                             [class.out-sub]="outOfSubArea(row, cell)"
                             [class.store-closed]="cell.type === 'WORK' && cell.storeClosed"
                             [class.has-request]="!!cell.request && !cell.request.reserved"
                             [class.has-reserved]="!!cell.request?.reserved && !cell.request?.regular"
                             [class.has-regular]="!!cell.request?.regular"
-                            [disabled]="(!canEdit() && !canRevoke(cell)) || working()" (click)="openCell(row, i)"
-                            [attr.title]="describe(cell) + (outOfSubArea(row, cell) ? ' · other sub area' : '') + (canEdit() ? ' · click to change' : canRevoke(cell) ? ' · click to revoke' : '')">
-                      @if (cell.type === 'WORK') {
+                            [disabled]="!canOpen(row, cell) || working()" (click)="openCell(row, i)"
+                            [attr.title]="(row.storeless && cell.type === 'WORK' ? opsLabel(cell) : describe(cell)) + (outOfSubArea(row, cell) ? ' · other sub area' : '') + (canEdit() ? ' · click to change' : canRevoke(cell) ? ' · click to revoke' : '')">
+                      @if (cell.type === 'WORK' && row.storeless) {
+                        <span class="chip-name">Work</span>
+                        @if (cell.visitStoreName) {
+                          <span class="chip-hours chip-visit"><i class="bi bi-geo-alt-fill"></i> {{ cell.visitStoreName }}</span>
+                        }
+                      } @else if (cell.type === 'WORK') {
                         <span class="chip-name">@if (cell.autoAssigned) {<i class="bi bi-arrow-left-right me-1"></i>}{{ cell.storeName ?? 'Work · no store' }}</span>
                         @if (cell.storeClosed) {
                           <span class="chip-hours">Store closed</span>
@@ -1215,6 +1258,7 @@
                   </td>
                 }
               </tr>
+              }
             } @empty {
               <tr><td colspan="9" class="text-center text-muted-2 py-4">
                 <i class="bi bi-search me-1"></i>No matches.
@@ -1278,6 +1322,43 @@
     }
   </div>
 }
+
+<app-modal [open]="opsCell() !== null" [title]="opsCell()?.row?.employeeName ?? ''" (closed)="opsDay.set(null)">
+  @if (opsCell(); as o) {
+    <div class="ops-day-date">
+      <i class="bi bi-briefcase-fill"></i>
+      {{ format(o.cell.date, { weekday: 'long', month: 'short', day: 'numeric' }) }}
+    </div>
+    @if (canEdit()) {
+      <div class="ops-day-switch" role="radiogroup" aria-label="Day">
+        <button type="button" role="radio" [attr.aria-checked]="opsType === 'WORK'" [class.active]="opsType === 'WORK'"
+                (click)="opsType = 'WORK'"><i class="bi bi-briefcase-fill"></i>Work</button>
+        <button type="button" role="radio" [attr.aria-checked]="opsType === 'OFF'" [class.active]="opsType === 'OFF'"
+                class="is-off" (click)="opsType = 'OFF'"><i class="bi bi-moon-fill"></i>Off</button>
+      </div>
+    }
+    @if (opsType === 'WORK' && opsStores().length) {
+      <div class="ops-visit-label"><i class="bi bi-geo-alt-fill"></i> Store visit</div>
+      <div class="ops-visit-options" role="radiogroup" aria-label="Store visit">
+        <button type="button" role="radio" [attr.aria-checked]="opsVisit === null" class="ops-visit is-none"
+                [class.active]="opsVisit === null" (click)="opsVisit = null">None</button>
+        @for (st of opsStores(); track st.id) {
+          <button type="button" role="radio" [attr.aria-checked]="opsVisit === st.id" class="ops-visit"
+                  [class.active]="opsVisit === st.id" [style.--store-color]="st.color" (click)="opsVisit = st.id">
+            <span class="store-dot"></span>{{ st.name }}
+          </button>
+        }
+      </div>
+    }
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="opsDay.set(null)">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="working()" (click)="saveOpsDay()">
+      @if (working()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+      Save
+    </button>
+  </ng-container>
+</app-modal>
 
 <app-modal [open]="editCell() !== null" size="lg" [title]="'Edit day'" (closed)="closeEditor()">
   @if (editCell(); as e) {

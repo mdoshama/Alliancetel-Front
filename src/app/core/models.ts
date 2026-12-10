@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'MANAGER' | 'MARKET_MANAGER' | 'EMPLOYEE' | 'BACK_OFFICE';
+export type Role = 'ADMIN' | 'MANAGER' | 'MARKET_MANAGER' | 'EMPLOYEE' | 'OPERATIONS' | 'BACK_OFFICE';
 export type DayOffStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** UNSET: not decided yet, a blank day in a draft a manager builds by hand. */
 export type DayType = 'WORK' | 'OFF' | 'REQUESTED_OFF' | 'UNSET';
@@ -47,6 +47,9 @@ export interface Area {
 export interface SubAreaRef {
   id: number;
   name: string;
+  /** Active people and stores in it (on the areas list). */
+  employeeCount?: number;
+  storeCount?: number;
 }
 
 export interface SubArea extends SubAreaRef {
@@ -157,6 +160,10 @@ export interface Employee {
   /** Their sub area inside the area; null = none (floats across the area). */
   subAreaId?: number | null;
   subAreaName?: string | null;
+  /** A manager or Market Manager who also acts as Operations. */
+  operations?: boolean;
+  /** On the schedule without a store (Operations, or a manager acting as Operations): just Work or Off. */
+  storeless?: boolean;
   /** Market Managers: the areas they manage besides their home area. */
   managedAreaIds?: number[];
   managedAreaNames?: string[];
@@ -407,6 +414,8 @@ export interface EmployeeRequest {
   trainee?: boolean;
   /** Their sub area: 0 = none (floats across the area); leave out to keep the current one. */
   subAreaId?: number;
+  /** Managers and Market Managers: also acts as Operations (Work or Off on the schedule, no store). */
+  operations?: boolean;
 }
 
 export interface EmployeeFilter {
@@ -605,6 +614,10 @@ export interface DayCell {
   offSource?: OffSource | null;
   /** "Schedule by System": what the system had here before a manager or admin changed it. */
   systemLabel?: string | null;
+  /** Operations people: the store they are visiting on this work day; null otherwise. */
+  visitStoreId?: number | null;
+  visitStoreName?: string | null;
+  visitStoreColor?: string | null;
 }
 
 export type OffSource = 'REQUESTED' | 'REGULAR' | 'RESERVED' | 'EMERGENCY' | 'MANAGER';
@@ -694,6 +707,8 @@ export interface EmployeeRow {
   trainee?: boolean;
   /** Their sub area inside the area (managers and admins only); null = none (floats across the area). */
   subAreaId?: number | null;
+  /** On the schedule without a store (Operations, or a manager acting as Operations): just Work or Off. */
+  storeless?: boolean;
 }
 
 export interface Schedule {
@@ -736,6 +751,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   MANAGER: 'Manager',
   MARKET_MANAGER: 'Market Manager',
   EMPLOYEE: 'Employee',
+  OPERATIONS: 'Operations',
   BACK_OFFICE: 'Back office',
 };
 

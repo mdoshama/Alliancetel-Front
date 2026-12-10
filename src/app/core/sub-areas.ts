@@ -1,8 +1,8 @@
 import { EmployeeRow, Schedule } from './models';
 
-/** Managers first, then employees, then trainees. */
+/** Managers first, then operations, then employees, then trainees. */
 const roleRank = (r: { role: string; trainee?: boolean }) =>
-  r.role === 'MANAGER' || r.role === 'MARKET_MANAGER' ? 0 : r.trainee ? 2 : 1;
+  r.role === 'MANAGER' || r.role === 'MARKET_MANAGER' ? 0 : r.role === 'OPERATIONS' ? 1 : r.trainee ? 3 : 2;
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
@@ -20,7 +20,7 @@ export function subAreaRank(s: Pick<Schedule, 'subAreas'>, r: Pick<EmployeeRow, 
   if (subs.length === 0) return 0;
   const i = subs.findIndex((x) => x.id === r.subAreaId);
   if (i >= 0) return i + 1;
-  return roleRank(r) === 0 ? 0 : subs.length + 1;
+  return roleRank(r) <= 1 ? 0 : subs.length + 1;
 }
 
 /** The heading of a group from {@link subAreaRank}. */
@@ -55,7 +55,9 @@ export function subAreaHeads<T extends Pick<EmployeeRow, 'employeeId' | 'role' |
   for (const r of rows) {
     const rank = subAreaRank(s, r);
     if (rank !== last || !head) {
-      head = { name: subAreaTitle(s, rank, floaters), count: 0 };
+      const name =
+        rank === 0 && rows.some((x) => x.role === 'OPERATIONS') ? 'Managers & Operations' : subAreaTitle(s, rank, floaters);
+      head = { name, count: 0 };
       heads.set(r.employeeId, head);
       last = rank;
     }

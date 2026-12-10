@@ -49,12 +49,13 @@ export class EmployeesPage implements OnInit {
   /** Optional ?store= query param, e.g. when arriving from the Stores page. */
   readonly store = input<string>();
 
-  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'EMPLOYEE', 'BACK_OFFICE'];
+  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'OPERATIONS', 'EMPLOYEE', 'BACK_OFFICE'];
   /** Choices in the form: a trainee is an employee in training. */
   protected readonly roleChoices: { value: Role | 'TRAINEE'; label: string }[] = [
     { value: 'ADMIN', label: 'Admin' },
     { value: 'MANAGER', label: 'Manager' },
     { value: 'MARKET_MANAGER', label: 'Market Manager (several areas)' },
+    { value: 'OPERATIONS', label: 'Operations (Work / Off, no store)' },
     { value: 'EMPLOYEE', label: 'Employee' },
     { value: 'TRAINEE', label: 'Trainee (in training)' },
     { value: 'BACK_OFFICE', label: 'Back office' },
@@ -148,6 +149,8 @@ export class EmployeesPage implements OnInit {
     homeStoreId: [null as number | null],
     /** Their sub area inside a big area; null = none (a floater across the area). */
     subAreaId: [null as number | null],
+    /** Managers and Market Managers: also acts as Operations (Work / Off on the schedule, no store). */
+    operations: [false],
     primaryAtStore: [false],
     workDaysPerWeek: [6, [Validators.required, Validators.min(1), Validators.max(7), wholeNumber]],
     active: [true],
@@ -298,6 +301,7 @@ export class EmployeesPage implements OnInit {
       areaId: this.areaFilter,
       homeStoreId: null,
       subAreaId: this.subAreaFilter() || null,
+      operations: false,
       primaryAtStore: false,
       workDaysPerWeek: 6,
       active: true,
@@ -326,6 +330,7 @@ export class EmployeesPage implements OnInit {
       areaId: e.areaId,
       homeStoreId: e.homeStoreId,
       subAreaId: e.subAreaId ?? null,
+      operations: !!e.operations,
       primaryAtStore: e.storeRole === 'PRIMARY',
       workDaysPerWeek: e.workDaysPerWeek,
       active: e.active,
@@ -345,12 +350,25 @@ export class EmployeesPage implements OnInit {
 
   protected areaRequired(): boolean {
     const role = this.form.controls.role.value;
-    return role === 'MANAGER' || role === 'EMPLOYEE' || role === 'TRAINEE';
+    return role === 'MANAGER' || role === 'EMPLOYEE' || role === 'TRAINEE' || role === 'OPERATIONS' || this.formActsAsOps();
+  }
+
+  /** The form's manager or Market Manager also acts as Operations. */
+  protected formActsAsOps(): boolean {
+    const v = this.form.controls;
+    return (v.role.value === 'MANAGER' || v.role.value === 'MARKET_MANAGER') && v.operations.value;
+  }
+
+  /** On the schedule without a store: Operations, or a manager acting as Operations. */
+  protected formStoreless(): boolean {
+    return this.form.controls.role.value === 'OPERATIONS' || this.formActsAsOps();
   }
 
   protected save(): void {
     const v = this.form.getRawValue();
     const market = v.role === 'MARKET_MANAGER';
+    const actsAsOps = this.formActsAsOps();
+    const storeless = this.formStoreless();
     if (this.form.invalid || (this.areaRequired() && v.areaId == null) || (market && this.managedPick().length === 0)) {
       this.saveTried.set(true);
       this.form.markAllAsTouched();
@@ -369,20 +387,22 @@ export class EmployeesPage implements OnInit {
       // No phone, no WhatsApp.
       whatsappOptIn: !!v.phone.trim() && v.whatsappOptIn,
       // A Market Manager has no home area or store.
-      areaId: market || v.areaId == null ? null : Number(v.areaId),
-      homeStoreId: market || v.homeStoreId == null ? null : Number(v.homeStoreId),
+      // A Market Manager acting as Operations is shown on one area's schedule.
+      areaId: (market && !actsAsOps) || v.areaId == null ? null : Number(v.areaId),
+      homeStoreId: market || storeless || v.homeStoreId == null ? null : Number(v.homeStoreId),
+      operations: actsAsOps,
       // 0 = no sub area (a floater across the area).
       subAreaId:
-        market || v.subAreaId == null || !this.subAreasIn(v.areaId).some((s) => s.id === Number(v.subAreaId))
+        (market && !actsAsOps) || v.subAreaId == null || !this.subAreasIn(v.areaId).some((s) => s.id === Number(v.subAreaId))
           ? 0
           : Number(v.subAreaId),
-      primaryAtStore: !market && v.homeStoreId != null && v.primaryAtStore,
+      primaryAtStore: !market && !storeless && v.homeStoreId != null && v.primaryAtStore,
       workDaysPerWeek: Number(v.workDaysPerWeek),
       birthDate: v.birthDate.trim() || null,
       // The home store is always allowed; only other stores are listed.
-      floatStoreIds: market ? [] : v.floatStoreIds.filter((id) => id !== v.homeStoreId),
+      floatStoreIds: market || storeless ? [] : v.floatStoreIds.filter((id) => id !== v.homeStoreId),
       // Only managers can be off the schedule; Market Managers never are on it.
-      onSchedule: !market && (v.role !== 'MANAGER' || v.onSchedule),
+      onSchedule: storeless || (!market && (v.role !== 'MANAGER' || v.onSchedule)),
       // Agreement to texts is for one number: a new number needs it again.
       smsOptIn: !!v.phone.trim() && v.smsOptIn && !this.phoneChanged(),
     };

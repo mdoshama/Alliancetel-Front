@@ -13,7 +13,7 @@ export function dayImageName(s: Schedule, dayIndex: number): string {
 
 export interface DayImagePerson {
   name: string;
-  role: 'MANAGER' | 'EMPLOYEE' | 'TRAINEE';
+  role: 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'TRAINEE';
   kind: 'WORK' | 'OFF' | 'UNSET';
   store: string;
   storeColor: string | null;
@@ -52,9 +52,10 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
       name: r.employeeName,
       role: roleKind(r),
       kind,
-      store: kind === 'WORK' ? (c.storeName ?? 'Work') : '',
-      storeColor: kind === 'WORK' ? c.storeColor : null,
-      hours: kind === 'WORK' ? span(c.opensAt, c.closesAt) : '',
+      // Operations people have no store: "Work", and the store they visit if they marked one.
+      store: kind === 'WORK' ? (r.storeless ? 'Work' : (c.storeName ?? 'Work')) : '',
+      storeColor: kind === 'WORK' ? (r.storeless ? (c.visitStoreColor ?? '#64748B') : c.storeColor) : null,
+      hours: kind !== 'WORK' ? '' : r.storeless ? (c.visitStoreName ? `Visit · ${c.visitStoreName}` : '') : span(c.opensAt, c.closesAt),
       ...(heads.has(r.employeeId) ? { group: heads.get(r.employeeId)!.name } : {}),
     };
   });

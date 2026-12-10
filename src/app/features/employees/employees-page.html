@@ -153,6 +153,7 @@
                   <span class="badge role-badge role-TRAINEE" title="In training">Trainee</span>
                 } @else {
                   <span class="badge role-badge role-{{ e.role }}">{{ roleLabels[e.role] }}</span>
+                  @if (e.operations) { <span class="badge role-badge role-OPERATIONS">Operations</span> }
                   @if (e.role === 'MARKET_MANAGER' && e.managedAreaNames?.length) {
                     <div class="small text-muted-2 mt-1" title="Areas they manage">
                       Manages {{ e.managedAreaNames!.join(', ') }}
@@ -169,7 +170,9 @@
                 }
               </td>
               <td data-label="Home store">
-                @if (e.areaId && e.active && auth.canManage()) {
+                @if (e.storeless) {
+                  <span class="ops-chip"><i class="bi bi-briefcase-fill"></i>Operations</span>
+                } @else if (e.areaId && e.active && auth.canManage()) {
                   <div class="d-flex align-items-center gap-2">
                     <select class="form-select form-select-sm" [attr.aria-label]="'Home store for ' + e.fullName"
                             [ngModel]="e.homeStoreId" (ngModelChange)="moveToStore(e, $event)" [disabled]="movingId() === e.id">
@@ -402,9 +405,18 @@
           }
         </select>
       </div>
-      @if (form.controls.role.value !== 'MARKET_MANAGER') {
+      @if (form.controls.role.value === 'MANAGER' || form.controls.role.value === 'MARKET_MANAGER') {
+        <div class="col-12">
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="eOperations" formControlName="operations" />
+            <label class="form-check-label fw-semibold" for="eOperations"><i class="bi bi-briefcase-fill text-primary me-1"></i>Also Operations</label>
+          </div>
+          <div class="form-text">On the schedule as Work / Off. No store.</div>
+        </div>
+      }
+      @if (form.controls.role.value !== 'MARKET_MANAGER' || formActsAsOps()) {
       <div class="col-md-5">
-        <label class="form-label" for="eArea">Area @if (!areaRequired()) { <span class="text-muted-2 small">(optional)</span> }</label>
+        <label class="form-label" for="eArea">{{ form.controls.role.value === 'MARKET_MANAGER' ? 'Schedule area' : 'Area' }} @if (!areaRequired()) { <span class="text-muted-2 small">(optional)</span> }</label>
         <select id="eArea" class="form-select" formControlName="areaId" (change)="onFormAreaChange()"
                 [class.is-invalid]="form.controls.areaId.touched && areaRequired() && form.controls.areaId.value == null">
           <option [ngValue]="null">Select area…</option>
@@ -414,6 +426,7 @@
         </select>
         <div class="invalid-feedback">Managers and employees need an area.</div>
       </div>
+      @if (!formStoreless()) {
       <div class="col-md-5">
         <label class="form-label" for="eStore">Home store <span class="text-muted-2 small">(optional)</span></label>
         <select id="eStore" class="form-select" formControlName="homeStoreId">
@@ -423,6 +436,7 @@
           }
         </select>
       </div>
+      }
       @if (subAreasIn(form.controls.areaId.value).length) {
         <div class="col-md-5">
           <label class="form-label" for="eSubArea">Sub area</label>
@@ -435,7 +449,7 @@
         </div>
       }
       }
-      @if (form.controls.role.value !== 'MARKET_MANAGER' && storesIn(form.controls.areaId.value).length > 1) {
+      @if (form.controls.role.value !== 'MARKET_MANAGER' && !formStoreless() && storesIn(form.controls.areaId.value).length > 1) {
         <div class="col-12">
           <span class="form-label d-block mb-1">
             {{ form.controls.homeStoreId.value == null ? 'Stores they can float to' : 'Other stores they can cover' }}
@@ -476,7 +490,7 @@
           </div>
         </div>
       }
-      @if (form.controls.role.value === 'MANAGER') {
+      @if (form.controls.role.value === 'MANAGER' && !formActsAsOps()) {
         <div class="col-12">
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" role="switch" id="eOnSchedule" formControlName="onSchedule" />
@@ -523,7 +537,7 @@
           <div class="form-text"><i class="bi bi-cake2"></i> Reminder a week before.</div>
         }
       </div>
-      @if (form.controls.role.value !== 'MARKET_MANAGER') {
+      @if (form.controls.role.value !== 'MARKET_MANAGER' && !formStoreless()) {
       <div class="col-12">
         @if (form.controls.homeStoreId.value != null) {
           <span class="form-label d-block mb-2">Role at this store</span>

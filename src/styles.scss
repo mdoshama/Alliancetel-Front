@@ -9090,56 +9090,593 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 .sub-area-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-top: 0.25rem;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
 }
 
 .sub-area-chip {
-  display: inline-block;
-  padding: 0.05rem 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.55rem;
+  border: 0;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #3341a8;
-  font-size: 0.7rem;
+  background: rgba(var(--at-primary-rgb), 0.1);
+  color: var(--at-primary-dark);
+  font-size: 0.72rem;
   font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
 
   &.floater {
-    background: #f1f5f9;
-    color: #475569;
+    background: #f3effe;
+    color: #5b21b6;
+  }
+
+  &.is-button {
+    cursor: pointer;
+    transition: background 0.15s ease;
+
+    &:hover {
+      background: rgba(var(--at-primary-rgb), 0.18);
+    }
+  }
+}
+
+.sub-area-chip-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-weight: 700;
+  opacity: 0.75;
+
+  .bi {
+    font-size: 0.68rem;
+  }
+}
+
+/* Pills above the schedule: the whole area, one sub area, or the floaters. */
+.sub-area-pills {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.15rem 0 0.1rem;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    padding: 0.36rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--at-fill, #eef0f5);
+    color: var(--at-label, #1d1d1f);
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: rgba(120, 120, 128, 0.2);
+    }
+
+    &.active {
+      background: var(--at-primary);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(var(--at-primary-rgb), 0.35);
+    }
+
+    &.is-floaters:not(.active) {
+      background: #f3effe;
+      color: #5b21b6;
+    }
+  }
+
+  .pill-n {
+    min-width: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.75);
+    color: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.35rem;
+    text-align: center;
+  }
+
+  button.active .pill-n {
+    background: rgba(255, 255, 255, 0.22);
   }
 }
 
 /* Heading row above each sub area on the schedule (by employee and by store). */
 .schedule-grid tr.sub-area-head > td,
 .store-board tr.sub-area-head > td {
-  padding: 0.4rem 0.75rem;
-  background: #0f172a;
-  color: #fff;
-  font-size: 0.78rem;
+  padding: 0.5rem 0.75rem;
+  background: #eef1f6;
+  border-top: 1px solid var(--at-border);
+  border-bottom: 1px solid var(--at-border);
+  color: var(--at-label, #1d1d1f);
+  vertical-align: middle;
+}
+
+.schedule-grid tr.sub-area-head {
+  cursor: pointer;
+
+  &:hover > td {
+    background: #e6eaf2;
+  }
+
+  &.is-collapsed .sub-area-chevron {
+    transform: rotate(-90deg);
+  }
+}
+
+.sub-area-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-bottom: 0;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 
   .bi {
-    margin-right: 0.45rem;
-    opacity: 0.75;
+    color: var(--at-primary);
+    font-size: 0.8rem;
   }
+}
+
+.sub-area-chevron {
+  transition: transform 0.15s ease;
 }
 
 .sub-area-count {
   display: inline-block;
-  margin-left: 0.5rem;
+  min-width: 1.5rem;
   padding: 0 0.45rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  font-size: 0.7rem;
-  letter-spacing: 0;
+  background: var(--at-primary);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+}
+
+/* How many of the sub area work that day. */
+.sub-area-day {
+  text-align: center;
+  color: var(--at-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  .bi {
+    margin-right: 0.25rem;
+    font-size: 0.72rem;
+    opacity: 0.7;
+  }
 }
 
 /* Working at a store of another sub area that day. */
 .day-chip.out-sub {
   outline: 2px dashed #0f172a;
   outline-offset: -3px;
+}
+
+/* ---------- Sub area board (Areas › Sub areas) ---------- */
+.sab-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 420px;
+  margin-bottom: 1rem;
+
+  > .bi {
+    color: var(--at-primary);
+    font-size: 1.15rem;
+  }
+
+  .btn {
+    white-space: nowrap;
+  }
+}
+
+.sab-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.sab-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--at-border);
+  border-radius: 16px;
+  background: #f7f8fb;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &.is-floaters {
+    border-style: dashed;
+    background: #faf8ff;
+  }
+
+  &.is-target {
+    border-color: var(--at-primary);
+    box-shadow: 0 0 0 3px rgba(var(--at-primary-rgb), 0.12);
+  }
+}
+
+.sab-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+}
+
+.sab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .bi {
+    margin-right: 0.3rem;
+    color: #5b21b6;
+  }
+}
+
+.sab-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--at-border);
+  color: var(--at-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.sab-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--at-muted);
+  font-size: 0.8rem;
+
+  &:hover {
+    background: rgba(120, 120, 128, 0.16);
+    color: var(--at-label, #1d1d1f);
+  }
+
+  &.is-danger:hover {
+    background: #fee2e2;
+    color: #dc2626;
+  }
+
+  &.is-ok {
+    background: var(--at-primary);
+    color: #fff;
+  }
+}
+
+.sab-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--at-primary);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 700;
+
+  &:hover {
+    background: var(--at-primary-dark);
+  }
+}
+
+.sab-stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.sab-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--store-color, #94a3b8) 14%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--store-color, #94a3b8) 35%, #fff);
+  color: color-mix(in srgb, var(--store-color, #64748b) 75%, #000);
+  font-size: 0.76rem;
+  font-weight: 700;
+
+  &.is-picked {
+    background: var(--at-primary);
+    box-shadow: none;
+    color: #fff;
+
+    .store-dot {
+      background: #fff;
+    }
+  }
+}
+
+.sab-people {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.sab-person {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--at-border);
+  text-align: left;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+
+  .emp-avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 0.66rem;
+  }
+
+  &:hover {
+    box-shadow: inset 0 0 0 1px rgba(var(--at-primary-rgb), 0.5);
+  }
+
+  &.is-picked {
+    background: rgba(var(--at-primary-rgb), 0.1);
+    box-shadow: inset 0 0 0 2px var(--at-primary);
+  }
+}
+
+.sab-person-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.sab-person-name {
+  overflow: hidden;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sab-person.is-manager .sab-person-name {
+  color: #1d4ed8;
+}
+
+.sab-person-store {
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sab-tick {
+  color: var(--at-primary);
+}
+
+.sab-empty {
+  padding: 1rem 0;
+  color: #c7c7cc;
+  font-size: 1.4rem;
+  text-align: center;
+}
+
+.sab-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--at-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.sab-hint {
+  color: var(--at-muted);
+  font-size: 0.82rem;
+}
+
+/* ---------- Operations (on the schedule with no store: Work or Off) ---------- */
+.role-badge.role-OPERATIONS {
+  color: #075985;
+  background: #e0f2fe;
+  border: 1px solid #7dd3fc;
+}
+
+.ops-chip,
+.emp-ops,
+.emp-ops-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: #075985;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ops-chip {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  font-size: 0.78rem;
+}
+
+.emp-ops {
+  font-size: 0.72rem;
+}
+
+.emp-ops-tag {
+  margin-left: 0.3rem;
+  padding: 0.02rem 0.4rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  font-size: 0.62rem;
+  vertical-align: middle;
+}
+
+.emp-avatar.is-ops,
+.sb-avatar.is-ops {
+  background: #e0f2fe;
+  color: #075985;
+  box-shadow: inset 0 0 0 1.5px #7dd3fc;
+}
+
+/* A work day with no store: calm slate, never the "pick a store" warning. */
+.day-chip.type-WORK.ops-work:not(.has-store) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.chip-visit .bi {
+  font-size: 0.7em;
+}
+
+.sb-ops-row > td {
+  background: #f0f9ff;
+}
+
+.sb-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--store-color, #94a3b8) 16%, #fff);
+  color: color-mix(in srgb, var(--store-color, #64748b) 75%, #000);
+  font-size: 0.66rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The Operations day dialog. */
+.ops-day-date {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: var(--at-muted);
+  font-weight: 600;
+
+  .bi {
+    color: #0369a1;
+  }
+}
+
+.ops-day-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.85rem;
+    border: 2px solid var(--at-border);
+    border-radius: 14px;
+    background: #fff;
+    color: var(--at-label, #1d1d1f);
+    font-size: 1rem;
+    font-weight: 700;
+
+    &.active {
+      border-color: var(--at-primary);
+      background: rgba(var(--at-primary-rgb), 0.08);
+      color: var(--at-primary);
+    }
+
+    &.is-off.active {
+      border-color: #f59e0b;
+      background: #fffbeb;
+      color: #92400e;
+    }
+  }
+}
+
+.ops-visit-label {
+  margin-bottom: 0.5rem;
+  color: var(--at-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ops-visit-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ops-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--store-color, #94a3b8) 12%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--store-color, #94a3b8) 35%, #fff);
+  color: color-mix(in srgb, var(--store-color, #64748b) 75%, #000);
+  font-size: 0.84rem;
+  font-weight: 700;
+
+  &.is-none {
+    background: var(--at-fill, #eef0f5);
+    box-shadow: none;
+    color: var(--at-muted);
+  }
+
+  &.active {
+    background: var(--at-primary);
+    box-shadow: none;
+    color: #fff;
+
+    .store-dot {
+      background: #fff;
+    }
+  }
 }
