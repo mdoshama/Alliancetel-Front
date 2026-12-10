@@ -11,6 +11,7 @@ import {
   ApproveManyResult,
   Area,
   AreaRequest,
+  SubArea,
   CreateDayOffRequest,
   Credentials,
   DayOffFilter,
@@ -72,6 +73,20 @@ export class ApiService {
   }
   deleteArea(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/areas/${id}`);
+  }
+
+  // Sub areas (groups inside a big area)
+  subAreas(areaId: number): Observable<SubArea[]> {
+    return this.http.get<SubArea[]>(`${this.base}/areas/${areaId}/sub-areas`);
+  }
+  createSubArea(areaId: number, name: string): Observable<SubArea> {
+    return this.http.post<SubArea>(`${this.base}/areas/${areaId}/sub-areas`, { name });
+  }
+  renameSubArea(areaId: number, id: number, name: string): Observable<SubArea> {
+    return this.http.put<SubArea>(`${this.base}/areas/${areaId}/sub-areas/${id}`, { name });
+  }
+  deleteSubArea(areaId: number, id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/areas/${areaId}/sub-areas/${id}`);
   }
 
   // Stores

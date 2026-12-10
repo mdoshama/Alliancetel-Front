@@ -2,6 +2,7 @@ import { isNativeApp } from './api-base';
 import { DayHours, Schedule } from './models';
 import { formatDay, formatWeekRange } from './date-utils';
 import { formatTime, minOn } from './store-hours';
+import { hasSubAreas, sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from './sub-areas';
 
 /** File name like "AllianceTel-San-Diego-2026-11-02.pdf" ("...-DRAFT.pdf" for a week not published yet). */
 export function schedulePdfName(s: Schedule): string {
@@ -62,12 +63,27 @@ export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
 export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   // Team members A to Z, the same order as the schedule page.
   // Managers first, then employees, then trainees; A to Z within each (the same order as the schedule page).
-  const group = (r: { role: string; trainee?: boolean }) => ((r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 0 : r.trainee ? 2 : 1);
+  // An area split into sub areas reads sub area by sub area (people and stores), each group under its name.
+  const split = hasSubAreas(s);
   s = {
     ...s,
-    rows: [...s.rows].sort(
-      (a, b) => group(a) - group(b) || a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }),
-    ),
+    rows: sortRows(s, s.rows),
+    stores: split
+      ? [...s.stores].sort((a, b) => storeSubAreaRank(s, a.subAreaId) - storeSubAreaRank(s, b.subAreaId))
+      : s.stores,
+  };
+  // Section 1's lines: a heading before the first person of each sub area, then the people.
+  const heads = subAreaHeads(s, s.rows, 'Area-wide');
+  type Line = { head: string } | { row: (typeof s.rows)[number]; n: number };
+  const lines: Line[] = [];
+  s.rows.forEach((row, n) => {
+    const head = heads.get(row.employeeId);
+    if (head) lines.push({ head: `${head.name} · ${head.count}` });
+    lines.push({ row, n });
+  });
+  const personOn = (index: number) => {
+    const line = index >= 0 ? lines[index] : undefined;
+    return line && 'row' in line ? line : undefined;
   };
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
@@ -144,7 +160,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   const top = band('Section 1 of 2', 'Schedule by employee');
 
   // Two-line day headers: "MON" over "NOV 16".
-  const heads = s.dates.map((d) => {
+  const dayHeads = s.dates.map((d) => {
     const [wd, md] = [formatDay(d, { weekday: 'short' }), formatDay(d, { month: 'short', day: 'numeric' })];
     return `${wd.toUpperCase()}\n${md.toUpperCase()}`;
   });
@@ -178,11 +194,12 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
 
   // ---- Section 1 table ---------------------------------------------------------------------------------------
   autoTable(doc, {
-    head: [['TEAM MEMBER', ...heads]],
-    body: s.rows.map((r) => [
-      r.employeeName,
-      ...r.days.map(() => ''),
-    ]),
+    head: [['TEAM MEMBER', ...dayHeads]],
+    body: lines.map((line) =>
+      'row' in line
+        ? [line.row.employeeName, ...line.row.days.map(() => '')]
+        : [{ content: line.head.toUpperCase(), colSpan: s.dates.length + 1 }],
+    ),
     startY: top + 6,
     margin: { left: margin, right: margin, top: margin, bottom: 34 },
     theme: 'plain',
@@ -202,19 +219,27 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       if (data.section === 'head' && data.column.index === 0) data.cell.styles.halign = 'left';
       if (data.section === 'body') {
         // Each role has its own row color (managers blue, employees green, trainees purple), alternating shades.
-        const r = s.rows[data.row.index];
-        const st = ROLE_STYLE[r ? roleKind(r) : 'EMPLOYEE'];
-        data.cell.styles.fillColor = data.row.index % 2 === 0 ? st.fill : st.alt;
+        const p = personOn(data.row.index);
+        if (!p) {
+          // A sub area's heading: a slim dark bar across the week.
+          Object.assign(data.cell.styles, {
+            fillColor: NAVY_2, textColor: 255, fontStyle: 'bold', fontSize: 8, minCellHeight: 18, halign: 'left',
+            cellPadding: { top: 4, bottom: 4, left: 10, right: 4 },
+          });
+          return;
+        }
+        const st = ROLE_STYLE[roleKind(p.row)];
+        data.cell.styles.fillColor = p.n % 2 === 0 ? st.fill : st.alt;
       }
     },
     willDrawCell: (data) => {
-      if (data.column.index === 0 && data.section === 'body') data.cell.text = [];
+      if (data.column.index === 0 && data.section === 'body' && personOn(data.row.index)) data.cell.text = [];
     },
     didDrawCell: (data) => {
       const { x, y, width: w, height: h } = data.cell;
       const cx = x + w / 2;
       if (data.section !== 'body') return;
-      const row = data.row.index >= 0 ? s.rows[data.row.index] : undefined;
+      const row = personOn(data.row.index)?.row;
       if (!row) return;
       if (data.column.index === 0) {
         // Solid role-colored edge and the name; the color alone shows the role.
@@ -296,7 +321,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       .filter((r) => r.days[i]?.type === 'WORK' && r.days[i]?.storeId === st.id)
       .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[roleKind(r)].edge }))));
     autoTable(doc, {
-      head: [['STORE', ...heads]],
+      head: [['STORE', ...dayHeads]],
       body: stores.map((st) => [st.title, ...st.days]),
       startY: t2 + 6,
       margin: { left: margin, right: margin, top: margin, bottom: 34 },
@@ -305,7 +330,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       // split a row over two pages, and the second half had no store to draw, so the whole PDF failed.
       rowPageBreak: 'avoid',
       styles: {
-        font: 'helvetica', fontSize: 8, textColor: INK, valign: 'top', minCellHeight: 40,
+        font: 'helvetica', fontSize: 8, textColor: INK, valign: 'top', minCellHeight: split ? 48 : 40,
         cellPadding: { top: 9, bottom: 8, left: 8, right: 6 },
         lineColor: GRID, lineWidth: { bottom: 0.5 },
       },
@@ -339,6 +364,10 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
             chip(x + 12, y + 20, cw, 12, wash(st.color), undefined, tint(st.color, 0.55));
             doc.setTextColor(...shade(st.color, 0.5));
             doc.text(st.code, x + 12 + cw / 2, y + 28.3, { align: 'center' });
+          }
+          const sub = split ? subAreaName(s, st.subAreaId) : null;
+          if (sub) {
+            write(sub.toUpperCase(), x + 12, y + (st.code ? 40 : 26), 6.5, MUTED, true, w - 20);
           }
           return;
         }

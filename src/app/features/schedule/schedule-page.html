@@ -833,6 +833,16 @@
           }
         </select>
       }
+      @if (s.subAreas?.length) {
+        <select class="form-select form-select-sm ms-2" style="width: auto" aria-label="Filter by sub area"
+                [ngModel]="activeSubArea()" (ngModelChange)="subAreaFilter.set($event)">
+          <option [ngValue]="null">All sub areas</option>
+          @for (sa of s.subAreas; track sa.id) {
+            <option [ngValue]="sa.id">{{ sa.name }}</option>
+          }
+          <option [ngValue]="0">No sub area</option>
+        </select>
+      }
       @if (s.rows.length > 5) {
         <div class="input-group input-group-sm grid-search">
           <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
@@ -872,6 +882,9 @@
           @if (regularRequests().length) { <span class="d-flex align-items-center gap-1"><span class="req-flag is-regular"><i class="bi bi-arrow-repeat"></i></span> regular day off</span> }
           @if (reservedRequests().length) { <span class="d-flex align-items-center gap-1"><span class="req-flag is-reserved"><i class="bi bi-cpu"></i></span> off by system</span> }
           <span class="d-flex align-items-center gap-1"><span class="day-chip type-WORK has-store auto-moved px-2" style="--store-color: #475569"><i class="bi bi-arrow-left-right"></i></span> auto-moved</span>
+          @if (s.subAreas?.length) {
+            <span class="d-flex align-items-center gap-1"><span class="day-chip type-WORK has-store out-sub px-2" style="--store-color: #475569">&nbsp;</span> other sub area</span>
+          }
           <span class="d-flex align-items-center gap-1"><span class="day-chip type-OFF px-2"><span class="edited-dot"></span>&nbsp;</span> edited</span>
           @if (canEdit()) {
             <span class="drag-hint d-none d-lg-inline"><i class="bi bi-arrows-move me-1"></i>Drag to move or swap</span>
@@ -938,6 +951,9 @@
           </thead>
           <tbody>
             @for (st of storeView().stores; track st.storeId) {
+              @if (st.head) {
+                <tr class="sub-area-head"><td colspan="8"><i class="bi bi-diagram-3"></i>{{ st.head }}</td></tr>
+              }
               <tr [class.sb-unassigned]="st.storeId === null">
                 <td class="sb-store" [class.is-target]="!!teamPick() && st.storeId !== null"
                     (dragover)="onStoreHeadDragOver($event)" (drop)="onStoreHeadDrop($event, st.storeId)"
@@ -1079,6 +1095,11 @@
           </thead>
           <tbody>
             @for (row of visibleRows(); track row.employeeId) {
+              @if (rowHeads().get(row.employeeId); as head) {
+                <tr class="sub-area-head">
+                  <td colspan="9"><i class="bi bi-diagram-3"></i>{{ head.name }}<span class="sub-area-count">{{ head.count }}</span></td>
+                </tr>
+              }
               <tr [class.is-me]="row.employeeId === auth.user()?.id" [class.is-manager-row]="(row.role === 'MANAGER' || row.role === 'MARKET_MANAGER')"
                   [class.is-trainee-row]="!!row.trainee">
                 <td>
@@ -1152,12 +1173,13 @@
                             [class.has-store]="cell.type === 'WORK' && !!cell.storeId"
                             [style.--store-color]="cell.type === 'WORK' ? cell.storeColor : null"
                             [class.auto-moved]="cell.autoAssigned"
+                            [class.out-sub]="outOfSubArea(row, cell)"
                             [class.store-closed]="cell.type === 'WORK' && cell.storeClosed"
                             [class.has-request]="!!cell.request && !cell.request.reserved"
                             [class.has-reserved]="!!cell.request?.reserved && !cell.request?.regular"
                             [class.has-regular]="!!cell.request?.regular"
                             [disabled]="(!canEdit() && !canRevoke(cell)) || working()" (click)="openCell(row, i)"
-                            [attr.title]="describe(cell) + (canEdit() ? ' · click to change' : canRevoke(cell) ? ' · click to revoke' : '')">
+                            [attr.title]="describe(cell) + (outOfSubArea(row, cell) ? ' · other sub area' : '') + (canEdit() ? ' · click to change' : canRevoke(cell) ? ' · click to revoke' : '')">
                       @if (cell.type === 'WORK') {
                         <span class="chip-name">@if (cell.autoAssigned) {<i class="bi bi-arrow-left-right me-1"></i>}{{ cell.storeName ?? 'Work · no store' }}</span>
                         @if (cell.storeClosed) {

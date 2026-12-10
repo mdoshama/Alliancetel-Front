@@ -9085,3 +9085,61 @@ code {
 }
 tr.area-off td { opacity: 0.55; }
 tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:has(.area-switch) { opacity: 1; }
+
+/* ---------- Sub areas (groups inside a big area) ---------- */
+.sub-area-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+
+.sub-area-chip {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3341a8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.floater {
+    background: #f1f5f9;
+    color: #475569;
+  }
+}
+
+/* Heading row above each sub area on the schedule (by employee and by store). */
+.schedule-grid tr.sub-area-head > td,
+.store-board tr.sub-area-head > td {
+  padding: 0.4rem 0.75rem;
+  background: #0f172a;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 0;
+
+  .bi {
+    margin-right: 0.45rem;
+    opacity: 0.75;
+  }
+}
+
+.sub-area-count {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 0.7rem;
+  letter-spacing: 0;
+}
+
+/* Working at a store of another sub area that day. */
+.day-chip.out-sub {
+  outline: 2px dashed #0f172a;
+  outline-offset: -3px;
+}

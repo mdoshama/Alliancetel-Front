@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../core/api.service';
 import { LiveService } from '../../core/live.service';
 import { AuthService } from '../../core/auth.service';
-import { Area, Credentials, DayOfWeek, Employee, EmployeePageFilter, ROLE_LABELS, isManagerRole, Role, Store, STORE_ROLE_HELP, STORE_ROLE_LABELS, StoreRole } from '../../core/models';
+import { Area, Credentials, DayOfWeek, Employee, EmployeePageFilter, ROLE_LABELS, isManagerRole, Role, Store, STORE_ROLE_HELP, STORE_ROLE_LABELS, StoreRole, SubAreaRef } from '../../core/models';
 import { savePageSize, savedPageSize } from '../../core/paging';
 import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
@@ -119,6 +119,7 @@ export class EmployeesPage implements OnInit {
     return (
       (this.auth.isAdmin() && this.areaFilter != null) ||
       this.storeFilter() != null ||
+      this.subAreaFilter() != null ||
       this.roleFilter != null ||
       this.storeRoleFilter != null ||
       this.statusFilter !== 'active' ||
@@ -145,6 +146,8 @@ export class EmployeesPage implements OnInit {
     role: ['EMPLOYEE' as Role | 'TRAINEE', Validators.required],
     areaId: [null as number | null],
     homeStoreId: [null as number | null],
+    /** Their sub area inside a big area; null = none (a floater across the area). */
+    subAreaId: [null as number | null],
     primaryAtStore: [false],
     workDaysPerWeek: [6, [Validators.required, Validators.min(1), Validators.max(7), wholeNumber]],
     active: [true],
@@ -201,6 +204,7 @@ export class EmployeesPage implements OnInit {
       .employeesPage({
         areaId: this.areaFilter,
         storeId: this.storeFilter(),
+        subAreaId: this.subAreaFilter(),
         role: this.roleFilter,
         storeRole: this.storeRoleFilter,
         active: this.statusFilter === 'all' ? null : this.statusFilter === 'active',
@@ -251,6 +255,7 @@ export class EmployeesPage implements OnInit {
       this.areaFilterSignal.set(null);
     }
     this.storeFilter.set(null);
+    this.subAreaFilter.set(null);
     this.roleFilter = null;
     this.storeRoleFilter = null;
     this.statusFilter = 'active';
@@ -292,6 +297,7 @@ export class EmployeesPage implements OnInit {
       role: 'EMPLOYEE',
       areaId: this.areaFilter,
       homeStoreId: null,
+      subAreaId: this.subAreaFilter() || null,
       primaryAtStore: false,
       workDaysPerWeek: 6,
       active: true,
@@ -319,6 +325,7 @@ export class EmployeesPage implements OnInit {
       role: e.trainee ? 'TRAINEE' : e.role,
       areaId: e.areaId,
       homeStoreId: e.homeStoreId,
+      subAreaId: e.subAreaId ?? null,
       primaryAtStore: e.storeRole === 'PRIMARY',
       workDaysPerWeek: e.workDaysPerWeek,
       active: e.active,
@@ -364,6 +371,11 @@ export class EmployeesPage implements OnInit {
       // A Market Manager has no home area or store.
       areaId: market || v.areaId == null ? null : Number(v.areaId),
       homeStoreId: market || v.homeStoreId == null ? null : Number(v.homeStoreId),
+      // 0 = no sub area (a floater across the area).
+      subAreaId:
+        market || v.subAreaId == null || !this.subAreasIn(v.areaId).some((s) => s.id === Number(v.subAreaId))
+          ? 0
+          : Number(v.subAreaId),
       primaryAtStore: !market && v.homeStoreId != null && v.primaryAtStore,
       workDaysPerWeek: Number(v.workDaysPerWeek),
       birthDate: v.birthDate.trim() || null,
@@ -464,9 +476,30 @@ export class EmployeesPage implements OnInit {
     return this.stores().filter((s) => s.areaId === areaId && s.active);
   }
 
+  /** An area's sub areas (empty for areas that aren't split). */
+  protected subAreasIn(areaId: number | null): SubAreaRef[] {
+    return this.areas().find((a) => a.id === areaId)?.subAreas ?? [];
+  }
+
+  /** Sub area filter: a sub area's id, 0 = floaters (no sub area), null = everyone. */
+  protected readonly subAreaFilter = signal<number | null>(null);
+
+  /** Sub areas to offer in the filter: the chosen area's, or the manager's own area's. */
+  protected readonly filterSubAreas = computed(() => {
+    const areas = this.areas();
+    const area = this.areaFilterSignal() ?? (areas.length === 1 ? areas[0].id : null);
+    return areas.find((a) => a.id === area)?.subAreas ?? [];
+  });
+
+  protected onSubAreaFilterChange(id: number | null): void {
+    this.subAreaFilter.set(id);
+    this.applyFilters();
+  }
+
   protected onAreaFilterChange(): void {
     this.areaFilterSignal.set(this.areaFilter);
     this.storeFilter.set(null);
+    this.subAreaFilter.set(null);
     this.applyFilters();
   }
 
@@ -487,6 +520,9 @@ export class EmployeesPage implements OnInit {
     this.form.controls.floatStoreIds.setValue(v.floatStoreIds.filter((id) => inArea.has(id)));
     if (v.homeStoreId != null && !this.storesIn(v.areaId).some((s) => s.id === v.homeStoreId)) {
       this.form.controls.homeStoreId.setValue(null);
+    }
+    if (v.subAreaId != null && !this.subAreasIn(v.areaId).some((s) => s.id === v.subAreaId)) {
+      this.form.controls.subAreaId.setValue(null);
     }
   }
 

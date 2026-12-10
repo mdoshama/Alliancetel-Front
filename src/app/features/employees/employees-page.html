@@ -17,6 +17,18 @@
       }
     </select>
   </div>
+  @if (filterSubAreas().length) {
+    <div style="min-width: 150px">
+      <label class="form-label small text-muted-2 mb-1" for="fSubArea">Sub area</label>
+      <select id="fSubArea" class="form-select" [ngModel]="subAreaFilter()" (ngModelChange)="onSubAreaFilterChange($event)">
+        <option [ngValue]="null">All</option>
+        @for (s of filterSubAreas(); track s.id) {
+          <option [ngValue]="s.id">{{ s.name }}</option>
+        }
+        <option [ngValue]="0">Floaters</option>
+      </select>
+    </div>
+  }
   <div style="min-width: 150px">
     <label class="form-label small text-muted-2 mb-1" for="fRole">Role</label>
     <select id="fRole" class="form-select" [(ngModel)]="roleFilter" (ngModelChange)="applyFilters()">
@@ -148,7 +160,14 @@
                   }
                 }
               </td>
-              <td data-label="Area">{{ e.role === 'MARKET_MANAGER' ? (e.managedAreaNames?.join(', ') || '—') : (e.areaName || '—') }}</td>
+              <td data-label="Area">
+                {{ e.role === 'MARKET_MANAGER' ? (e.managedAreaNames?.join(', ') || '—') : (e.areaName || '—') }}
+                @if (e.subAreaName) {
+                  <div class="sub-area-chips"><span class="sub-area-chip">{{ e.subAreaName }}</span></div>
+                } @else if (e.role !== 'MARKET_MANAGER' && e.role !== 'ADMIN' && e.role !== 'BACK_OFFICE' && subAreasIn(e.areaId).length) {
+                  <div class="sub-area-chips"><span class="sub-area-chip floater">Floater</span></div>
+                }
+              </td>
               <td data-label="Home store">
                 @if (e.areaId && e.active && auth.canManage()) {
                   <div class="d-flex align-items-center gap-2">
@@ -404,6 +423,17 @@
           }
         </select>
       </div>
+      @if (subAreasIn(form.controls.areaId.value).length) {
+        <div class="col-md-5">
+          <label class="form-label" for="eSubArea">Sub area</label>
+          <select id="eSubArea" class="form-select" formControlName="subAreaId">
+            <option [ngValue]="null">Floater (no sub area)</option>
+            @for (s of subAreasIn(form.controls.areaId.value); track s.id) {
+              <option [ngValue]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </div>
+      }
       }
       @if (form.controls.role.value !== 'MARKET_MANAGER' && storesIn(form.controls.areaId.value).length > 1) {
         <div class="col-12">

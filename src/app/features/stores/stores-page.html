@@ -140,7 +140,10 @@
           <tbody>
             @for (s of g.stores; track s.id) {
               <tr [class.opacity-50]="!s.active">
-                <td class="fw-semibold"><span class="store-dot me-2" [style.--store-color]="s.color"></span>{{ s.name }}</td>
+                <td class="fw-semibold">
+                  <span class="store-dot me-2" [style.--store-color]="s.color"></span>{{ s.name }}
+                  @if (s.subAreaName) { <span class="sub-area-chip ms-1">{{ s.subAreaName }}</span> }
+                </td>
                 <td data-label="Code">@if (s.code) { <span class="store-tag" [style.--store-color]="s.color">{{ s.code }}</span> } @else { — }</td>
                 <td data-label="Hours" class="small">
                   <div class="text-nowrap-md"><i class="bi bi-clock text-muted-2 me-1"></i>{{ summarizeWeek(s.hours) }}</div>
@@ -196,6 +199,17 @@
         </select>
         <div class="invalid-feedback">Pick the area this store belongs to.</div>
       </div>
+      @if (subAreasIn(form.controls.areaId.value).length) {
+        <div class="col-12">
+          <label class="form-label" for="sSubArea">Sub area</label>
+          <select id="sSubArea" class="form-select" formControlName="subAreaId">
+            <option [ngValue]="null">None</option>
+            @for (sa of subAreasIn(form.controls.areaId.value); track sa.id) {
+              <option [ngValue]="sa.id">{{ sa.name }}</option>
+            }
+          </select>
+        </div>
+      }
       <div class="col-8">
         <label class="form-label" for="sName">Store name</label>
         <input id="sName" class="form-control" formControlName="name" placeholder="e.g. Oceanside" maxlength="100"

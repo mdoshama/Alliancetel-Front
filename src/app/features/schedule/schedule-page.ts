@@ -39,6 +39,7 @@ import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
+import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
 
 const SCHEDULE_VIEW_KEY = 'alliancetel.scheduleView';
 const SCHEDULE_TAB_KEY = 'alliancetel.scheduleTab';
@@ -94,6 +95,8 @@ interface FillGap {
 
 interface StoreBoardRow {
   storeId: number | null;
+  /** Set on the first store of each sub area (areas split into sub areas): the heading above it. */
+  head?: string;
   /** Short code for narrow screens. */
   code: string;
   name: string;
@@ -243,12 +246,15 @@ export class SchedulePage implements OnInit {
       return { stores: [] as StoreBoardRow[], off: [] as StorePerson[][], blank: [] as StorePerson[][] };
     }
     const filter = this.storeFilter();
+    const subFilter = this.activeSubArea();
+    const subOf = this.storeSubAreas();
     // Managers first, trainees last; A to Z within each.
     const byName = (a: StorePerson, b: StorePerson) =>
       rowGroup(a.row) - rowGroup(b.row) || a.row.employeeName.localeCompare(b.row.employeeName);
     const stores: StoreBoardRow[] = s.storeCoverage
       .filter((c) => filter == null || c.storeId === filter)
-      .map((c) => ({
+      .filter((c) => subFilter == null || (c.storeId !== null && (subOf.get(c.storeId) ?? 0) === subFilter))
+      .map((c): StoreBoardRow => ({
         storeId: c.storeId,
         name: c.storeName,
         /** Short code (e.g. "OCN") for narrow screens. */
@@ -283,6 +289,19 @@ export class SchedulePage implements OnInit {
         .map((r) => ({ row: r, dayIndex: i, cell: r.days[i] }))
         .sort(byName),
     );
+    if (s.subAreas?.length) {
+      // Big areas: stores grouped by sub area (A to Z), each group under its name; stores with none come last.
+      const rank = (st: StoreBoardRow) =>
+        st.storeId === null ? Number.MAX_SAFE_INTEGER : storeSubAreaRank(s, subOf.get(st.storeId));
+      stores.sort((a, b) => rank(a) - rank(b));
+      let last = -1;
+      for (const st of stores) {
+        if (st.storeId !== null && rank(st) !== last) {
+          last = rank(st);
+          st.head = subAreaName(s, subOf.get(st.storeId)) ?? 'No sub area';
+        }
+      }
+    }
     // Drafts built by hand: people not placed yet that day.
     const blank = s.dates.map((_, i) =>
       s.rows
@@ -445,19 +464,57 @@ export class SchedulePage implements OnInit {
     this.run(this.api.updateScheduleEntry(s.id, row.days[dayIndex].entryId, 'OFF', null), `${first} is off on ${day}.`);
   }
 
-  /** Everyone on the week: managers first, then employees, then trainees; A to Z within each. */
+  // ---------- Sub areas (big areas only): one schedule for the area, read group by group ----------
+
+  /** Sub area filter: a sub area's id, 0 = people and stores with none, null = the whole area. */
+  protected readonly subAreaFilter = signal<number | null>(null);
+
+  /** The filter, ignored when this area doesn't have that sub area (e.g. after switching area). */
+  protected readonly activeSubArea = computed(() => {
+    const subs = this.schedule()?.subAreas ?? [];
+    const f = this.subAreaFilter();
+    return subs.length > 0 && (f === 0 || subs.some((x) => x.id === f)) ? f : null;
+  });
+
+  /** Each store's sub area. */
+  private readonly storeSubAreas = computed(
+    () => new Map((this.schedule()?.stores ?? []).map((st) => [st.id, st.subAreaId ?? null] as const)),
+  );
+
+  /** Working that day at a store of another sub area than their own (people do get swapped across sub areas). */
+  protected outOfSubArea(row: EmployeeRow, cell: DayCell): boolean {
+    if (row.subAreaId == null || cell.type !== 'WORK' || cell.storeId == null) return false;
+    const sub = this.storeSubAreas().get(cell.storeId);
+    return sub != null && sub !== row.subAreaId;
+  }
+
+  /**
+   * Everyone on the week: managers first, then employees, then trainees; A to Z within each. In an area split into
+   * sub areas, people are listed sub area by sub area (managers with none on top, floaters last).
+   */
   protected readonly visibleRows = computed(() => {
-    const rows = this.schedule()?.rows ?? [];
+    const s = this.schedule();
+    const rows = s?.rows ?? [];
     const store = this.storeFilter();
+    const sub = this.activeSubArea();
+    const subOf = this.storeSubAreas();
     const q = this.personSearch();
-    return rows
-      .filter(
+    return sortRows(
+      s ?? {},
+      rows.filter(
         (r) =>
           (store == null || r.days.some((c) => c.type === 'WORK' && c.storeId === store)) &&
+          // A sub area shows its own people and anyone working at one of its stores that week.
+          (sub == null ||
+            (r.subAreaId ?? 0) === sub ||
+            (sub !== 0 && r.days.some((c) => c.type === 'WORK' && c.storeId != null && subOf.get(c.storeId) === sub))) &&
           matchesSearch(q, r.employeeName, r.employeeCode),
-      )
-      .sort((a, b) => rowGroup(a) - rowGroup(b) || a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }));
+      ),
+    );
   });
+
+  /** The sub area heading above the first row of each group (empty when the area isn't split). */
+  protected readonly rowHeads = computed(() => subAreaHeads(this.schedule() ?? {}, this.visibleRows()));
 
   /** Finds people on the grid by name or code; in the By store view, others are dimmed. */
   protected readonly personSearch = signal('');

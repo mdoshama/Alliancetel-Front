@@ -39,6 +39,20 @@ export interface Area {
   /** Employees here can ask for days off up to this date (a manager opened it further ahead); null = usual window. */
   requestsOpenUntil?: string | null;
   requestsOpenedBy?: string | null;
+  /** The area's sub areas, A to Z (managers and admins only); empty when the area isn't split. */
+  subAreas?: SubAreaRef[];
+}
+
+/** A group inside a big area. The area still has one schedule; this is a label on its people and stores. */
+export interface SubAreaRef {
+  id: number;
+  name: string;
+}
+
+export interface SubArea extends SubAreaRef {
+  areaId: number;
+  employeeCount: number;
+  storeCount: number;
 }
 
 export interface AreaRequest {
@@ -78,6 +92,9 @@ export interface Store {
   color: string;
   /** Most floaters auto-fill sends here on one day; 0 = no limit. */
   maxFloatersPerDay: number;
+  /** The sub area the store is in; null = none. */
+  subAreaId?: number | null;
+  subAreaName?: string | null;
 }
 
 export interface StoreRequest {
@@ -93,6 +110,8 @@ export interface StoreRequest {
   color?: string;
   /** Most floaters auto-fill sends here on one day (0 = no limit); leave out to keep the current limit. */
   maxFloatersPerDay?: number;
+  /** The store's sub area: 0 = none; leave out to keep the current one. */
+  subAreaId?: number;
 }
 
 export interface Employee {
@@ -135,6 +154,9 @@ export interface Employee {
   regularDaysOff?: DayOfWeek[];
   /** In training: shown as "Trainee" (an employee). */
   trainee?: boolean;
+  /** Their sub area inside the area; null = none (floats across the area). */
+  subAreaId?: number | null;
+  subAreaName?: string | null;
   /** Market Managers: the areas they manage besides their home area. */
   managedAreaIds?: number[];
   managedAreaNames?: string[];
@@ -383,6 +405,8 @@ export interface EmployeeRequest {
   /** Text-message updates: only an admin can turn them on for someone (they agreed); null keeps it. */
   smsOptIn?: boolean;
   trainee?: boolean;
+  /** Their sub area: 0 = none (floats across the area); leave out to keep the current one. */
+  subAreaId?: number;
 }
 
 export interface EmployeeFilter {
@@ -396,6 +420,8 @@ export interface EmployeeFilter {
 export interface EmployeePageFilter extends EmployeeFilter, PageParams {
   storeId?: number | null;
   storeRole?: StoreRole | null;
+  /** 0 = people with no sub area. */
+  subAreaId?: number | null;
   sort?: 'name' | 'code' | 'role' | null;
 }
 
@@ -624,6 +650,8 @@ export interface StoreRef {
   hours: DayHours[];
   color: string;
   address: string | null;
+  /** The sub area the store is in (managers and admins only); null = none. */
+  subAreaId?: number | null;
 }
 
 /** Head count per store per day; storeId null means work days with no store assigned. */
@@ -664,6 +692,8 @@ export interface EmployeeRow {
   floatStoreIds?: number[];
   /** In training (shown as "Trainee", listed last). */
   trainee?: boolean;
+  /** Their sub area inside the area (managers and admins only); null = none (floats across the area). */
+  subAreaId?: number | null;
 }
 
 export interface Schedule {
@@ -692,6 +722,8 @@ export interface Schedule {
   kind?: ScheduleKind;
   /** Days still blank (drafts built by hand). */
   blankDays?: number;
+  /** The area's sub areas, A to Z (managers and admins only); empty when the area isn't split. */
+  subAreas?: SubAreaRef[];
 }
 
 /** Managers of either kind (one area, or a Market Manager of several). */

@@ -43,7 +43,16 @@
         <tbody>
           @for (area of view().content; track area.id) {
             <tr [class.area-off]="!area.active">
-              <td class="fw-semibold"><i class="bi bi-geo-alt text-primary me-2"></i>{{ area.name }}</td>
+              <td class="fw-semibold">
+                <i class="bi bi-geo-alt text-primary me-2"></i>{{ area.name }}
+                @if (area.subAreas?.length) {
+                  <div class="sub-area-chips">
+                    @for (s of area.subAreas; track s.id) {
+                      <span class="sub-area-chip">{{ s.name }}</span>
+                    }
+                  </div>
+                }
+              </td>
               <td data-label="Description" class="text-muted-2">{{ area.description || '—' }}</td>
               <td data-label="Active staff" class="text-center">
                 <a [routerLink]="['/employees']" [queryParams]="{ area: area.id }">{{ area.employeeCount }}</a>
@@ -59,6 +68,8 @@
               <td class="td-actions text-end text-nowrap">
                 <a class="btn btn-sm btn-outline-secondary me-1" [routerLink]="['/schedules']" [queryParams]="{ area: area.id }"
                    title="Open schedule"><i class="bi bi-calendar3-week"></i></a>
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="openSubAreas(area)"
+                        title="Sub areas"><i class="bi bi-diagram-3"></i></button>
                 <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="openEdit(area)" title="Edit">
                   <i class="bi bi-pencil"></i>
                 </button>
@@ -101,5 +112,46 @@
       @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
       Save
     </button>
+  </ng-container>
+</app-modal>
+
+<app-modal [open]="subAreaOf() !== null" [title]="'Sub areas · ' + (subAreaOf()?.name ?? '')" (closed)="closeSubAreas()">
+  <form class="input-group mb-3" (ngSubmit)="addSubArea()">
+    <input class="form-control" name="newSubArea" placeholder="e.g. North" maxlength="100" autocomplete="off"
+           aria-label="New sub area" [ngModel]="newSubName()" (ngModelChange)="newSubName.set($event)" />
+    <button type="submit" class="btn btn-primary" [disabled]="subSaving() || !newSubName().trim()">
+      <i class="bi bi-plus-lg me-1"></i> Add
+    </button>
+  </form>
+  @if (subLoading()) {
+    <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+  } @else if (subAreas().length === 0) {
+    <div class="empty-state py-4"><i class="bi bi-diagram-3"></i>No sub areas.</div>
+  } @else {
+    <ul class="list-group list-group-flush sub-area-list">
+      @for (s of subAreas(); track s.id) {
+        <li class="list-group-item d-flex align-items-center gap-2 px-0">
+          @if (renaming()?.id === s.id) {
+            <input class="form-control form-control-sm" maxlength="100" autocomplete="off" aria-label="Sub area name"
+                   [ngModel]="renaming()?.name" (ngModelChange)="typeRename($event)" (keydown.enter)="saveRename()" />
+            <button type="button" class="btn btn-sm btn-primary" [disabled]="subSaving()" (click)="saveRename()"
+                    title="Save"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-sm btn-light" (click)="renaming.set(null)" title="Cancel">
+              <i class="bi bi-x-lg"></i></button>
+          } @else {
+            <span class="fw-semibold flex-grow-1">{{ s.name }}</span>
+            <span class="badge text-bg-light" title="People"><i class="bi bi-people me-1"></i>{{ s.employeeCount }}</span>
+            <span class="badge text-bg-light" title="Stores"><i class="bi bi-shop me-1"></i>{{ s.storeCount }}</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" (click)="startRename(s)" title="Rename">
+              <i class="bi bi-pencil"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSubArea(s)" title="Delete">
+              <i class="bi bi-trash"></i></button>
+          }
+        </li>
+      }
+    </ul>
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="closeSubAreas()">Done</button>
   </ng-container>
 </app-modal>

@@ -2,6 +2,7 @@ import { Schedule } from './models';
 import { formatDay } from './date-utils';
 import { formatTime } from './store-hours';
 import { hoursOn, Rgb, rgb, ROLE_STYLE, roleKind, shade, shortName, tint } from './schedule-pdf';
+import { hasSubAreas, sortRows, storeSubAreaRank, subAreaHeads } from './sub-areas';
 
 /** File name like "AllianceTel-San-Diego-2026-11-30-Mon.png". */
 export function dayImageName(s: Schedule, dayIndex: number): string {
@@ -17,6 +18,8 @@ export interface DayImagePerson {
   store: string;
   storeColor: string | null;
   hours: string;
+  /** Areas split into sub areas: the heading drawn above this person (the first of their sub area). */
+  group?: string;
 }
 
 export interface DayImageStore {
@@ -30,14 +33,16 @@ export interface DayImageStore {
 
 /**
  * One day of the week, ready to draw: everyone (managers, then employees, then trainees, A to Z) with their store
- * or OFF, and every store with its hours and team. The same order and wording as the schedule PDF.
+ * or OFF, and every store with its hours and team. The same order and wording as the schedule PDF. An area split
+ * into sub areas lists people and stores sub area by sub area.
  */
 export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, string]; people: DayImagePerson[]; stores: DayImageStore[] } {
   const date = s.dates[dayIndex];
-  const group = (r: { role: string; trainee?: boolean }) => ({ MANAGER: 0, EMPLOYEE: 1, TRAINEE: 2 })[roleKind(r)];
-  const rows = [...s.rows].sort(
-    (a, b) => group(a) - group(b) || a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }),
-  );
+  const rows = sortRows(s, s.rows);
+  const heads = subAreaHeads(s, rows, 'Area-wide');
+  const storeList = hasSubAreas(s)
+    ? [...s.stores].sort((a, b) => storeSubAreaRank(s, a.subAreaId) - storeSubAreaRank(s, b.subAreaId))
+    : s.stores;
   const span = (a: string | null | undefined, b: string | null | undefined) =>
     a && b ? `${formatTime(a)} – ${formatTime(b)}` : '';
   const people = rows.map((r): DayImagePerson => {
@@ -50,9 +55,10 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
       store: kind === 'WORK' ? (c.storeName ?? 'Work') : '',
       storeColor: kind === 'WORK' ? c.storeColor : null,
       hours: kind === 'WORK' ? span(c.opensAt, c.closesAt) : '',
+      ...(heads.has(r.employeeId) ? { group: heads.get(r.employeeId)!.name } : {}),
     };
   });
-  const stores = s.stores.map((st): DayImageStore => {
+  const stores = storeList.map((st): DayImageStore => {
     const h = hoursOn(st.hours, date);
     const closed = !h || h.closed;
     return {
@@ -97,7 +103,9 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
   // The area's name sits above both tables.
   const titleH = 84, top = pad + titleH;
   const storeH = (st: DayImageStore) => Math.max(144, 96 + 32 * Math.max(1, st.team.length));
-  const leftH = headH + people.length * rowH;
+  // A sub area's heading above its first person.
+  const groupH = 58;
+  const leftH = headH + people.length * rowH + people.filter((p) => p.group).length * groupH;
   const rightH = stores.length ? headH + stores.reduce((n, st) => n + storeH(st), 0) : 0;
   const width = pad * 2 + tableW + (stores.length ? gap + tableW : 0);
   const height = top + pad + Math.max(leftH, rightH);
@@ -163,8 +171,17 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
 
   // ---- Left: team members ------------------------------------------------------------------------------------
   header(pad, 'TEAM MEMBER', 27);
+  let py = top + headH;
   people.forEach((p, i) => {
-    const x = pad, y = top + headH + i * rowH, mid = y + rowH / 2;
+    const x = pad;
+    if (p.group) {
+      g.fillStyle = css([30, 41, 59]);
+      g.fillRect(x, py, tableW, groupH);
+      text(p.group.toUpperCase(), x + 27, py + groupH / 2 + 1, 24, [255, 255, 255], tableW - 54);
+      py += groupH;
+    }
+    const y = py, mid = y + rowH / 2;
+    py += rowH;
     const st = ROLE_STYLE[p.role];
     g.fillStyle = css(i % 2 === 0 ? st.fill : st.alt);
     g.fillRect(x, y, tableW, rowH);

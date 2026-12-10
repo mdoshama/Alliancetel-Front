@@ -145,8 +145,15 @@ export class StoresPage implements OnInit {
     minStaffPerDay: [1, [Validators.required, Validators.min(0), Validators.max(50), wholeNumber]],
     /** Most floaters auto-fill sends here on one day; 0 = no limit. */
     maxFloatersPerDay: [0, [Validators.required, Validators.min(0), Validators.max(50), wholeNumber]],
+    /** The store's sub area inside a big area; null = none. */
+    subAreaId: [null as number | null],
     active: [true],
   });
+
+  /** An area's sub areas (empty for areas that aren't split). */
+  protected subAreasIn(areaId: number | null) {
+    return this.areas().find((a) => a.id === areaId)?.subAreas ?? [];
+  }
 
   ngOnInit(): void {
     if (this.auth.isAdmin()) {
@@ -170,7 +177,7 @@ export class StoresPage implements OnInit {
 
   protected openCreate(areaId: number | null = this.areaFilter): void {
     this.editing.set(null);
-    this.form.reset({ areaId, name: '', code: '', address: '', minStaffPerDay: 1, maxFloatersPerDay: 0, active: true });
+    this.form.reset({ areaId, name: '', code: '', address: '', minStaffPerDay: 1, maxFloatersPerDay: 0, subAreaId: null, active: true });
     this.hoursRows = defaultWeek();
     this.hoursTouched = false;
     this.color = null;
@@ -186,6 +193,7 @@ export class StoresPage implements OnInit {
       address: store.address ?? '',
       minStaffPerDay: store.minStaffPerDay,
       maxFloatersPerDay: store.maxFloatersPerDay ?? 0,
+      subAreaId: store.subAreaId ?? null,
       active: store.active,
     });
     this.hoursRows = WEEK_DAYS.map((day) => {
@@ -214,6 +222,11 @@ export class StoresPage implements OnInit {
       address: clean(v.address),
       minStaffPerDay: Number(v.minStaffPerDay),
       maxFloatersPerDay: Number(v.maxFloatersPerDay),
+      // 0 = no sub area.
+      subAreaId:
+        v.subAreaId != null && this.subAreasIn(Number(v.areaId)).some((s) => s.id === Number(v.subAreaId))
+          ? Number(v.subAreaId)
+          : 0,
       active: v.active,
       hours: this.hoursRows.map((h) => ({
         day: h.day,
