@@ -11,6 +11,7 @@ import {
   ApproveManyResult,
   ChangeRequest,
   VisitStore,
+  BorrowCandidate,
   Area,
   AreaRequest,
   SubArea,
@@ -101,6 +102,17 @@ export class ApiService {
   }
   cancelChangeRequest(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/change-requests/${id}`);
+  }
+
+  // Bringing someone in from another area for a day (Market Managers and admins)
+  borrowCandidates(areaId: number, date: string): Observable<BorrowCandidate[]> {
+    return this.http.get<BorrowCandidate[]>(`${this.base}/schedules/borrow-candidates`, { params: { areaId, date } });
+  }
+  borrowForDay(scheduleId: number, employeeId: number, date: string, storeId: number): Observable<Schedule> {
+    return this.http.post<Schedule>(`${this.base}/schedules/${scheduleId}/borrow`, { employeeId, date, storeId });
+  }
+  sendBorrowedBack(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/schedules/borrowed/${id}`);
   }
 
   /** Every active store in every area: where Operations and Trainers can be sent. */

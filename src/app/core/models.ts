@@ -618,6 +618,8 @@ export interface DayCell {
   visitStoreId?: number | null;
   visitStoreName?: string | null;
   visitStoreColor?: string | null;
+  /** Away that day covering a store in another area ("Hollywood · Los Angeles"); null otherwise. */
+  lentTo?: string | null;
 }
 
 export type OffSource = 'REQUESTED' | 'REGULAR' | 'RESERVED' | 'EMERGENCY' | 'MANAGER';
@@ -741,6 +743,29 @@ export interface Schedule {
   subAreas?: SubAreaRef[];
   /** Operations and Trainers from other areas visiting one of this area's stores this week. */
   visitors?: ScheduleVisitor[];
+  /** People brought in from other areas to cover a store here for a day (they count at that store). */
+  borrowed?: BorrowedShift[];
+}
+
+export interface BorrowedShift {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  homeAreaName: string | null;
+  date: string;
+  storeId: number;
+  storeName: string;
+  storeColor: string | null;
+}
+
+/** Someone in another area who could be brought in on a day; `day` is what their own schedule has (null = not made). */
+export interface BorrowCandidate {
+  employeeId: number;
+  employeeName: string;
+  areaName: string;
+  homeStoreName: string | null;
+  day: 'WORK' | 'OFF' | null;
+  alreadyBorrowed: boolean;
 }
 
 export interface ScheduleVisitor {

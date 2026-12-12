@@ -803,6 +803,27 @@
       @if (autoMoves() > 0) { <span class="status-pill-sub">· {{ autoMoves() }} auto-moved</span> }
     </div>
   }
+  @if (s.borrowed?.length || canBorrow()) {
+    <!-- People brought in from other areas for a day (rare: a store is short). They count at that store. -->
+    <div class="visitors-strip mb-3" aria-label="Brought in from other areas">
+      @if (s.borrowed?.length) { <span class="visitors-title"><i class="bi bi-person-plus-fill"></i> Brought in</span> }
+      @for (b of s.borrowed ?? []; track b.id) {
+        <span class="visitor-chip is-borrowed" [style.--store-color]="b.storeColor" [attr.title]="b.employeeName + ' · from ' + (b.homeAreaName ?? 'another area')">
+          <span class="visitor-day">{{ format(b.date, { weekday: 'short' }) }}</span>
+          <span class="visitor-name">{{ b.employeeName }}</span>
+          <span class="visitor-store"><span class="store-dot"></span>{{ b.storeName }}</span>
+          @if (canBorrow()) {
+            <button type="button" class="visitor-remove" aria-label="Send back" title="Send back" (click)="sendBack(b)"><i class="bi bi-x"></i></button>
+          }
+        </span>
+      }
+      @if (canBorrow()) {
+        <button type="button" class="btn btn-sm btn-light border borrow-btn" (click)="openBorrow()" title="Bring someone in from another area for a day">
+          <i class="bi bi-person-plus me-1"></i> From another area
+        </button>
+      }
+    </div>
+  }
   @if (s.visitors?.length) {
     <!-- Operations and Trainers from other areas who visit a store here this week. -->
     <div class="visitors-strip mb-3" aria-label="Visiting this week">
@@ -1273,6 +1294,7 @@
                         <span class="approved-hint" title="This day off was approved"><i class="bi bi-moon-fill"></i></span>
                       }
                       @if (cell.manuallyEdited && auth.canManage() && showEdits()) { <span class="edited-dot"></span> }
+                      @if (cell.lentTo) { <span class="lent-flag" [attr.title]="'Covering ' + cell.lentTo"><i class="bi bi-box-arrow-up-right"></i> {{ cell.lentTo }}</span> }
                       @if (proposedFor(row, cell); as pc) { <span class="proposed-flag"><i class="bi bi-arrow-right-short"></i>{{ pc.label }}</span> }
                       @if (cell.request; as rq) {
                         <span class="req-flag" [class.is-emergency]="rq.emergency" [class.is-reserved]="rq.reserved && !rq.regular" [class.is-regular]="rq.regular"
@@ -1762,3 +1784,49 @@
     </button>
   </div>
 }
+
+<!-- Market Managers and admins: bring someone in from another area for a day -->
+<app-modal [open]="borrowOpen()" title="Bring in from another area" (closed)="borrowOpen.set(false)">
+  @if (schedule(); as s) {
+    <span class="form-label d-block">Day</span>
+    <div class="cr-days mb-3" role="radiogroup" aria-label="Day">
+      @for (d of borrowDays(); track d) {
+        <button type="button" role="radio" [attr.aria-checked]="borrowDate === d" [class.active]="borrowDate === d"
+                (click)="borrowDate = d; loadBorrowCandidates()">
+          <span class="cr-wd">{{ format(d, { weekday: 'short' }) }}</span>
+          <span class="cr-dn">{{ format(d, { day: 'numeric' }) }}</span>
+        </button>
+      }
+    </div>
+    <div class="ops-visit-label mt-0"><i class="bi bi-shop"></i> Store</div>
+    <div class="ops-visit-options mb-3" role="radiogroup" aria-label="Store">
+      @for (st of s.stores; track st.id) {
+        <button type="button" role="radio" [attr.aria-checked]="borrowStoreId === st.id" class="ops-visit"
+                [class.active]="borrowStoreId === st.id" [style.--store-color]="st.color" (click)="borrowStoreId = st.id">
+          <span class="store-dot"></span>{{ st.name }}
+        </button>
+      }
+    </div>
+    <label class="form-label" for="borrowWho">Person</label>
+    <select id="borrowWho" class="form-select" [(ngModel)]="borrowEmployeeId" [disabled]="borrowLoading()">
+      <option [ngValue]="null">{{ borrowLoading() ? 'Loading…' : borrowGroups().length ? 'Pick someone…' : 'Nobody in other areas' }}</option>
+      @for (g of borrowGroups(); track g.area) {
+        <optgroup [label]="g.area">
+          @for (c of g.people; track c.employeeId) {
+            <option [ngValue]="c.employeeId" [disabled]="c.day === 'OFF' || c.alreadyBorrowed">
+              {{ c.employeeName }}{{ c.homeStoreName ? ' · ' + c.homeStoreName : '' }}{{ c.alreadyBorrowed ? ' (covering elsewhere)' : c.day === 'OFF' ? ' (off)' : c.day === 'WORK' ? ' (working)' : '' }}
+            </option>
+          }
+        </optgroup>
+      }
+    </select>
+    <div class="form-text">They leave their own store for that day.</div>
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="borrowOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="borrowEmployeeId === null || borrowStoreId === null || working()" (click)="borrow()">
+      @if (working()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-person-plus me-1"></i> }
+      Add for the day
+    </button>
+  </ng-container>
+</app-modal>

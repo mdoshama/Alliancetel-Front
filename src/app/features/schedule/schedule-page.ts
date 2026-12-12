@@ -31,6 +31,8 @@ import {
   WeekRequestPerson,
   PastWeekStatus,
   VisitStore,
+  BorrowCandidate,
+  BorrowedShift,
   isRoamingRole,
 } from '../../core/models';
 import { RULES, formatPhone } from '../../core/validation';
@@ -399,6 +401,79 @@ export class SchedulePage implements OnInit {
   /** A cell that does something when clicked. */
   protected canOpen(row: EmployeeRow, cell: DayCell): boolean {
     return this.canEdit() || this.canRevoke(cell) || this.canVisit(row, cell) || this.canPropose();
+  }
+
+  // ---------- Bringing someone in from another area for a day (Market Managers and admins; rare) ----------
+
+  /** Who can bring someone in: admins, and Market Managers in their areas, on a week that isn't over. */
+  protected readonly canBorrow = computed(
+    () => this.auth.isAreaAdmin() && !!this.schedule() && addDays(this.weekStart(), 6) >= today(),
+  );
+  protected readonly borrowOpen = signal(false);
+  protected borrowDate = '';
+  protected borrowStoreId: number | null = null;
+  protected borrowEmployeeId: number | null = null;
+  protected readonly borrowCandidates = signal<BorrowCandidate[]>([]);
+  protected readonly borrowLoading = signal(false);
+  /** Candidates area by area; people who are off that day, or already covering elsewhere, can't be picked. */
+  protected readonly borrowGroups = computed(() => {
+    const groups = new Map<string, BorrowCandidate[]>();
+    for (const c of this.borrowCandidates()) groups.set(c.areaName, [...(groups.get(c.areaName) ?? []), c]);
+    return [...groups.entries()].map(([area, people]) => ({ area, people }));
+  });
+  /** The days of the week still to come. */
+  protected readonly borrowDays = computed(() => (this.schedule()?.dates ?? []).filter((d) => d >= today()));
+
+  /** Opens the dialog, on a short store's day when there is one. */
+  protected openBorrow(): void {
+    const s = this.schedule();
+    if (!s) return;
+    const gap = s.coverageGaps.find((g) => g.date >= today());
+    this.borrowDate = gap?.date ?? this.borrowDays()[0] ?? s.dates[0];
+    this.borrowStoreId = gap?.storeId ?? s.stores[0]?.id ?? null;
+    this.borrowOpen.set(true);
+    this.loadBorrowCandidates();
+  }
+
+  protected loadBorrowCandidates(): void {
+    const areaId = this.areaId();
+    if (areaId == null || !this.borrowDate) return;
+    const date = this.borrowDate;
+    this.borrowEmployeeId = null;
+    this.borrowLoading.set(true);
+    this.api.borrowCandidates(areaId, date).subscribe({
+      next: (list) => {
+        if (this.borrowDate === date) this.borrowCandidates.set(list);
+        this.borrowLoading.set(false);
+      },
+      error: () => this.borrowLoading.set(false),
+    });
+  }
+
+  protected borrow(): void {
+    const s = this.schedule();
+    if (!s || this.borrowEmployeeId == null || this.borrowStoreId == null || this.working()) return;
+    this.working.set(true);
+    this.api.borrowForDay(s.id, this.borrowEmployeeId, this.borrowDate, this.borrowStoreId).subscribe({
+      next: (r) => {
+        this.schedule.set(r);
+        this.working.set(false);
+        this.borrowOpen.set(false);
+        this.toast.success('Added for that day.');
+      },
+      error: () => this.working.set(false),
+    });
+  }
+
+  protected async sendBack(b: BorrowedShift): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: `Send ${b.employeeName} back?`,
+      message: `${formatDay(b.date, { weekday: 'long', month: 'short', day: 'numeric' })} · ${b.storeName}`,
+      confirmText: 'Send back',
+      tone: 'danger',
+    });
+    if (!sure) return;
+    this.api.sendBorrowedBack(b.id).subscribe({ next: () => this.load() });
   }
 
   // ---------- Area Managers: propose changes on the schedule (a draft sent to the manager) ----------

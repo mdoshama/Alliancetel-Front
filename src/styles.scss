@@ -10077,3 +10077,40 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
   color: var(--at-orange);
   font-weight: 700;
 }
+
+/* ---------- People brought in from, or away at, another area for a day ---------- */
+.visitor-chip.is-borrowed {
+  border-color: var(--at-primary);
+  background: rgba(var(--at-primary-rgb), 0.06);
+}
+
+.visitor-remove {
+  margin: 0 -0.3rem 0 -0.1rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--at-muted);
+  line-height: 1;
+}
+
+.borrow-btn {
+  border-radius: 999px;
+}
+
+.lent-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 2px;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #1d1d1f;
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
