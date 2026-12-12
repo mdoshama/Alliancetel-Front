@@ -51,7 +51,7 @@ export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = 
   TRAINEE: { fill: [243, 232, 255], alt: [233, 215, 254], edge: [126, 34, 206] },
 };
 export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
-  (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.role === 'OPERATIONS' ? 'OPERATIONS'
+  (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 'OPERATIONS'
     : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
 
 /**
@@ -313,7 +313,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   for (const k of kinds) {
     if (s.rows.some((r) => roleKind(r) === k)) {
       const st = ROLE_STYLE[k];
-      key(k === 'MANAGER' ? 'Manager' : k === 'OPERATIONS' ? 'Operations' : k === 'TRAINEE' ? 'Trainee' : 'Employee', st.fill, st.edge);
+      key(k === 'MANAGER' ? 'Manager' : k === 'OPERATIONS' ? 'Operations / Trainer' : k === 'TRAINEE' ? 'Trainee' : 'Employee', st.fill, st.edge);
     }
   }
   for (const st of s.stores) {

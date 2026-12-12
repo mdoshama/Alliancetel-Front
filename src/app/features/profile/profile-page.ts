@@ -20,6 +20,7 @@ import {
   yearsAgo,
 } from '../../core/validation';
 import { SMS_CONSENT_TEXT } from '../legal/legal-info';
+import { OwnScheduleCard } from './own-schedule-card';
 
 /**
  * My Profile: everyone sees their account details and can update their own phone number, birth date and how they
@@ -27,7 +28,7 @@ import { SMS_CONSENT_TEXT } from '../legal/legal-info';
  */
 @Component({
   selector: 'app-profile-page',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, OwnScheduleCard],
   templateUrl: './profile-page.html',
 })
 export class ProfilePage implements OnInit {

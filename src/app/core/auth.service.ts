@@ -36,6 +36,8 @@ export class AuthService {
   /** A manager of either kind: of one area, or a Market Manager of several. */
   readonly isManager = computed(() => this.role() === 'MANAGER' || this.role() === 'MARKET_MANAGER');
   readonly isMarketManager = computed(() => this.role() === 'MARKET_MANAGER');
+  /** Runs areas like an admin: admins everywhere, Market Managers in the areas they were given. */
+  readonly isAreaAdmin = computed(() => this.isAdmin() || this.isMarketManager());
   /** The areas they manage (empty for admins, who manage all, and for staff). */
   readonly managedAreas = computed(() => this.user()?.managedAreas ?? []);
   /** A Market Manager works in one of their areas at a time, chosen at the top of the app (kept on this device). */
@@ -57,10 +59,14 @@ export class AuthService {
     return u?.areaName ?? null;
   });
   /** Employees, and Operations people, who use the app like employees (their own schedule and days off). */
-  readonly isEmployee = computed(() => this.role() === 'EMPLOYEE' || this.role() === 'OPERATIONS');
+  readonly isEmployee = computed(() => this.role() === 'EMPLOYEE' || this.role() === 'OPERATIONS' || this.role() === 'TRAINER');
   readonly isBackOffice = computed(() => this.role() === 'BACK_OFFICE');
+  /** View only: sees their area's (or sub area's) schedule and asks its manager for changes. */
+  readonly isAreaManager = computed(() => this.role() === 'AREA_MANAGER');
   /** Admins and managers can build schedules and decide on requests. */
   readonly canManage = computed(() => this.isAdmin() || this.isManager());
+  /** Sees the schedule the way managers do (by store, coverage, who is primary), with or without changing it. */
+  readonly canOversee = computed(() => this.canManage() || this.isAreaManager());
 
   token(): string | null {
     const s = this.session();
@@ -79,7 +85,7 @@ export class AuthService {
       (roles.includes(role) ||
         (role === 'MARKET_MANAGER' && roles.includes('MANAGER')) ||
         // Operations people go wherever an employee can.
-        (role === 'OPERATIONS' && roles.includes('EMPLOYEE')))
+        ((role === 'OPERATIONS' || role === 'TRAINER') && roles.includes('EMPLOYEE')))
     );
   }
 
@@ -95,7 +101,7 @@ export class AuthService {
 
   /** Where someone lands after signing in. */
   homeUrl(): string {
-    return this.isEmployee() ? '/schedules' : this.isBackOffice() ? '/time-clock' : '/dashboard';
+    return this.isEmployee() || this.isAreaManager() ? '/schedules' : this.isBackOffice() ? '/time-clock' : '/dashboard';
   }
 
   login(email: string, password: string): Observable<LoginResponse> {
@@ -132,6 +138,18 @@ export class AuthService {
   }
 
   /** Saves your own phone number and birth date (everything else is kept by admins). */
+  /** Market Managers: go on one of their areas' schedules (optionally at a store), or come off it. */
+  setOwnSchedule(onSchedule: boolean, areaId: number | null, homeStoreId: number | null): Observable<Me> {
+    return this.http.put<Me>('/api/auth/me/schedule', { onSchedule, areaId, homeStoreId }).pipe(
+      tap((user) => {
+        const s = this.session();
+        if (s) {
+          this.save({ ...s, user });
+        }
+      }),
+    );
+  }
+
   updateProfile(phone: string | null, birthDate: string | null): Observable<Me> {
     return this.http.put<Me>('/api/auth/me/profile', { phone, birthDate }).pipe(
       tap((user) => {

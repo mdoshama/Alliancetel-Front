@@ -85,6 +85,7 @@
     </div>
 
     <div class="col-lg-5">
+      @if (auth.isMarketManager()) { <app-own-schedule-card /> }
       @if (user.role !== 'ADMIN' && user.worksShifts !== false) {
         <!-- Their usual week: set by a manager or admin. -->
         <div class="card mb-4 profile-days">

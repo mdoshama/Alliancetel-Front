@@ -25,17 +25,22 @@ describe('Shell', () => {
   it('shows the AllianceTel brand and the scheduling menu to admins', async () => {
     const { el, labels } = await renderAs('ADMIN');
     expect(el.querySelector('.brand-text')?.textContent).toContain('AllianceTel');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Areas', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Areas', 'Stores']);
   });
 
   it('shows managers their team but not areas or the time clock', async () => {
     const { labels } = await renderAs('MANAGER');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Day-off Requests', 'My Team', 'Messages', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Stores']);
   });
 
   it('shows employees only their own pages', async () => {
     const { labels } = await renderAs('EMPLOYEE');
     expect(labels).toEqual(['My Schedule', 'My Days Off', 'Stores']);
+  });
+
+  it('shows Area Managers only the schedule and their change requests', async () => {
+    const { labels } = await renderAs('AREA_MANAGER');
+    expect(labels).toEqual(['Weekly Schedule', 'Change Requests']);
   });
 
   it('shows back office only the Time Clock', async () => {

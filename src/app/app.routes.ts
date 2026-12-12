@@ -39,7 +39,7 @@ export const routes: Routes = [
       {
         path: 'schedules',
         title: 'Weekly Schedule · AllianceTel',
-        data: { heading: 'Weekly Schedule', employeeHeading: 'My Schedule', roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
+        data: { heading: 'Weekly Schedule', employeeHeading: 'My Schedule', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER', 'EMPLOYEE'] },
         loadComponent: () => import('./features/schedule/schedule-page').then((m) => m.SchedulePage),
       },
       {
@@ -47,6 +47,12 @@ export const routes: Routes = [
         title: 'Day-off Requests · AllianceTel',
         data: { heading: 'Day-off Requests', employeeHeading: 'My Days Off', roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
         loadComponent: () => import('./features/day-off/day-off-page').then((m) => m.DayOffPage),
+      },
+      {
+        path: 'change-requests',
+        title: 'Change Requests · AllianceTel',
+        data: { heading: 'Change Requests', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER'] },
+        loadComponent: () => import('./features/change-requests/change-requests-page').then((m) => m.ChangeRequestsPage),
       },
       {
         path: 'employees',
@@ -57,7 +63,7 @@ export const routes: Routes = [
       {
         path: 'areas',
         title: 'Areas · AllianceTel',
-        data: { heading: 'Areas', roles: ['ADMIN'] },
+        data: { heading: 'Areas', roles: ['ADMIN', 'MARKET_MANAGER'] },
         loadComponent: () => import('./features/areas/areas-page').then((m) => m.AreasPage),
       },
       {

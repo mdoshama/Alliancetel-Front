@@ -2,6 +2,7 @@ import { DestroyRef, Component, OnInit, computed, inject, signal } from '@angula
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { Area } from '../../core/models';
 import { ConfirmService } from '../../core/confirm.service';
@@ -18,6 +19,8 @@ import { matchesSearch, savePageSize, savedPageSize, slicePage } from '../../cor
   templateUrl: './areas-page.html',
 })
 export class AreasPage implements OnInit {
+  /** Market Managers see their areas here (for the sub areas); adding and changing areas is for admins. */
+  protected readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly live = inject(LiveService);
   private readonly destroyRef = inject(DestroyRef);

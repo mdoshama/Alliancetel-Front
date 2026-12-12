@@ -12,6 +12,7 @@
           <a class="sidebar-link" [routerLink]="item.path" routerLinkActive="active" [attr.title]="item.label">
             <i class="bi {{ item.icon }}"></i>
             <span class="link-label">{{ item.label }}</span>
+            @if (item.badge === 'changes' && openChanges() > 0) { <span class="nav-badge">{{ openChanges() }}</span> }
           </a>
         }
       }

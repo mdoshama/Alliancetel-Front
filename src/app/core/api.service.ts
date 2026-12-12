@@ -9,6 +9,8 @@ import {
   NotificationStatus,
   WhatsAppStatus,
   ApproveManyResult,
+  ChangeRequest,
+  VisitStore,
   Area,
   AreaRequest,
   SubArea,
@@ -73,6 +75,37 @@ export class ApiService {
   }
   deleteArea(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/areas/${id}`);
+  }
+
+  // Change requests (Area Managers ask; the area's managers and admins answer)
+  changeRequests(areaId?: number | null): Observable<ChangeRequest[]> {
+    return this.http.get<ChangeRequest[]>(`${this.base}/change-requests`, { params: areaId != null ? { areaId } : {} });
+  }
+  changeRequestsOpen(areaId?: number | null): Observable<{ open: number }> {
+    return this.http.get<{ open: number }>(`${this.base}/change-requests/open-count`, {
+      params: areaId != null ? { areaId } : {},
+    });
+  }
+  createChangeRequest(body: {
+    weekStart: string;
+    workDate: string | null;
+    message: string | null;
+    /** A draft: proposed days (optional). */
+    changes?: { employeeId: number; date: string; type: 'WORK' | 'OFF'; storeId: number | null }[];
+  }): Observable<ChangeRequest> {
+    return this.http.post<ChangeRequest>(`${this.base}/change-requests`, body);
+  }
+  /** `apply`: also make a draft's proposed days on the schedule (all or nothing). */
+  decideChangeRequest(id: number, done: boolean, reply: string | null, apply = false): Observable<ChangeRequest> {
+    return this.http.post<ChangeRequest>(`${this.base}/change-requests/${id}/decide`, { done, reply, apply });
+  }
+  cancelChangeRequest(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/change-requests/${id}`);
+  }
+
+  /** Every active store in every area: where Operations and Trainers can be sent. */
+  visitStores(): Observable<VisitStore[]> {
+    return this.http.get<VisitStore[]>(`${this.base}/stores/visit-options`);
   }
 
   /** Operations people: the store they visit on a work day (null clears it). */

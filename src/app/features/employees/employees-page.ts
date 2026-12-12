@@ -30,6 +30,9 @@ import {
   wholeNumber,
 } from '../../core/validation';
 
+/** Roles a Market Manager can give in their areas: everything below their own. */
+const MARKET_MANAGER_GIVES: Role[] = ['MANAGER', 'AREA_MANAGER', 'TRAINER', 'OPERATIONS', 'EMPLOYEE'];
+
 @Component({
   selector: 'app-employees-page',
   imports: [ReactiveFormsModule, FormsModule, Modal, DatePipe, Pagination],
@@ -49,13 +52,15 @@ export class EmployeesPage implements OnInit {
   /** Optional ?store= query param, e.g. when arriving from the Stores page. */
   readonly store = input<string>();
 
-  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'OPERATIONS', 'EMPLOYEE', 'BACK_OFFICE'];
+  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'AREA_MANAGER', 'OPERATIONS', 'TRAINER', 'EMPLOYEE', 'BACK_OFFICE'];
   /** Choices in the form: a trainee is an employee in training. */
   protected readonly roleChoices: { value: Role | 'TRAINEE'; label: string }[] = [
     { value: 'ADMIN', label: 'Admin' },
     { value: 'MANAGER', label: 'Manager' },
     { value: 'MARKET_MANAGER', label: 'Market Manager (several areas)' },
-    { value: 'OPERATIONS', label: 'Operations (Work / Off, no store)' },
+    { value: 'AREA_MANAGER', label: 'Area Manager (view only)' },
+    { value: 'OPERATIONS', label: 'Operations (Work / Off, visits any store)' },
+    { value: 'TRAINER', label: 'Trainer (Work / Off, visits any store)' },
     { value: 'EMPLOYEE', label: 'Employee' },
     { value: 'TRAINEE', label: 'Trainee (in training)' },
     { value: 'BACK_OFFICE', label: 'Back office' },
@@ -63,14 +68,19 @@ export class EmployeesPage implements OnInit {
   protected readonly roleLabels = ROLE_LABELS;
   /** Managers can only switch someone between employee and trainee. */
   protected formRoleChoices(): { value: Role | 'TRAINEE'; label: string }[] {
-    return this.auth.isAdmin() ? this.roleChoices
-      : this.roleChoices.filter((r) => r.value === 'EMPLOYEE' || r.value === 'TRAINEE');
+    if (this.auth.isAdmin()) return this.roleChoices;
+    // A Market Manager gives every role below their own; a manager only employee or trainee.
+    return this.roleChoices.filter((r) =>
+      this.auth.isMarketManager() ? r.value === 'TRAINEE' || MARKET_MANAGER_GIVES.includes(r.value as Role)
+        : r.value === 'EMPLOYEE' || r.value === 'TRAINEE');
   }
 
   /** Managers edit the employees and trainees of their area (not themselves or other managers); admins anyone. */
   protected canEdit(e: Employee): boolean {
     if (this.auth.isAdmin()) return true;
-    return this.auth.canManage() && e.role === 'EMPLOYEE' && e.id !== this.auth.user()?.id;
+    if (e.id === this.auth.user()?.id) return false;
+    if (this.auth.isMarketManager()) return MARKET_MANAGER_GIVES.includes(e.role);
+    return this.auth.canManage() && e.role === 'EMPLOYEE';
   }
 
   protected readonly areas = signal<Area[]>([]);
@@ -342,7 +352,7 @@ export class EmployeesPage implements OnInit {
       smsOptIn: e.smsOptIn,
     });
     // Managers keep people in their area: the area can't be changed here.
-    if (this.auth.isAdmin()) this.form.controls.areaId.enable({ emitEvent: false });
+    if (this.auth.isAreaAdmin()) this.form.controls.areaId.enable({ emitEvent: false });
     else this.form.controls.areaId.disable({ emitEvent: false });
     this.saveTried.set(false);
     this.modalOpen.set(true);
@@ -350,7 +360,8 @@ export class EmployeesPage implements OnInit {
 
   protected areaRequired(): boolean {
     const role = this.form.controls.role.value;
-    return role === 'MANAGER' || role === 'EMPLOYEE' || role === 'TRAINEE' || role === 'OPERATIONS' || this.formActsAsOps();
+    return role === 'MANAGER' || role === 'AREA_MANAGER' || role === 'EMPLOYEE' || role === 'TRAINEE' || role === 'OPERATIONS'
+      || role === 'TRAINER' || this.formActsAsOps() || this.formMarketOnSchedule();
   }
 
   /** The form's manager or Market Manager also acts as Operations. */
@@ -361,15 +372,36 @@ export class EmployeesPage implements OnInit {
 
   /** On the schedule without a store: Operations, or a manager acting as Operations. */
   protected formStoreless(): boolean {
-    return this.form.controls.role.value === 'OPERATIONS' || this.formActsAsOps();
+    const role = this.form.controls.role.value;
+    return role === 'OPERATIONS' || role === 'TRAINER' || this.formActsAsOps() || this.formViewOnly();
+  }
+
+  /** A Market Manager who works shifts: on one area's schedule (on top), at any of its stores. */
+  protected formMarketOnSchedule(): boolean {
+    const v = this.form.controls;
+    return v.role.value === 'MARKET_MANAGER' && !v.operations.value && v.onSchedule.value;
+  }
+
+  /** A Market Manager only manages unless switched on; everyone else starts on the schedule. */
+  protected onFormRoleChange(): void {
+    const role = this.form.controls.role.value;
+    if (this.editing()?.role !== role) this.form.controls.onSchedule.setValue(role !== 'MARKET_MANAGER');
+  }
+
+  /** An Area Manager: views an area (or one sub area) and asks its manager for changes. No store, not scheduled. */
+  protected formViewOnly(): boolean {
+    return this.form.controls.role.value === 'AREA_MANAGER';
   }
 
   protected save(): void {
     const v = this.form.getRawValue();
-    const market = v.role === 'MARKET_MANAGER';
+    const marketOn = this.formMarketOnSchedule();
+    // A Market Manager off the schedule has no home area or store.
+    const market = v.role === 'MARKET_MANAGER' && !marketOn;
     const actsAsOps = this.formActsAsOps();
     const storeless = this.formStoreless();
-    if (this.form.invalid || (this.areaRequired() && v.areaId == null) || (market && this.managedPick().length === 0)) {
+    if (this.form.invalid || (this.areaRequired() && v.areaId == null)
+      || (v.role === 'MARKET_MANAGER' && !marketOn && this.managedPick().length === 0)) {
       this.saveTried.set(true);
       this.form.markAllAsTouched();
       return;
@@ -402,7 +434,7 @@ export class EmployeesPage implements OnInit {
       // The home store is always allowed; only other stores are listed.
       floatStoreIds: market || storeless ? [] : v.floatStoreIds.filter((id) => id !== v.homeStoreId),
       // Only managers can be off the schedule; Market Managers never are on it.
-      onSchedule: storeless || (!market && (v.role !== 'MANAGER' || v.onSchedule)),
+      onSchedule: v.role !== 'AREA_MANAGER' && (storeless || (!market && ((v.role !== 'MANAGER' && !marketOn) || v.onSchedule))),
       // Agreement to texts is for one number: a new number needs it again.
       smsOptIn: !!v.phone.trim() && v.smsOptIn && !this.phoneChanged(),
     };
@@ -478,7 +510,7 @@ export class EmployeesPage implements OnInit {
     if (!v.phone.value.trim()) {
       return true;
     }
-    return !this.auth.isAdmin() && !v.smsOptIn.value;
+    return !this.auth.isAreaAdmin() && !v.smsOptIn.value;
   }
 
   protected tidyPhone(): void {

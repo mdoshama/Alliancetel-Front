@@ -68,7 +68,7 @@
       }
     </div>
   </div>
-  @if (auth.isAdmin()) {
+  @if (auth.isAreaAdmin()) {
     <button type="button" class="btn btn-primary ms-auto" (click)="openCreate()">
       <i class="bi bi-person-plus me-1"></i> Add employee
     </button>
@@ -116,7 +116,7 @@
             <th style="min-width: 170px">Home store</th>
             <th class="text-center" style="min-width: 150px">Days / week · regular off</th>
             <th>Status</th>
-            @if (auth.isAdmin()) {
+            @if (auth.isAreaAdmin()) {
               <th>Sign-in</th>
             }
             @if (auth.canManage()) {
@@ -162,15 +162,19 @@
                 }
               </td>
               <td data-label="Area">
-                {{ e.role === 'MARKET_MANAGER' ? (e.managedAreaNames?.join(', ') || '—') : (e.areaName || '—') }}
+                {{ e.role === 'MARKET_MANAGER' ? ((e.areaName ? [e.areaName] : []).concat(e.managedAreaNames ?? []).join(', ') || '—') : (e.areaName || '—') }}
                 @if (e.subAreaName) {
                   <div class="sub-area-chips"><span class="sub-area-chip">{{ e.subAreaName }}</span></div>
+                } @else if (e.role === 'AREA_MANAGER' && subAreasIn(e.areaId).length) {
+                  <div class="sub-area-chips"><span class="sub-area-chip">Whole area</span></div>
                 } @else if (e.role !== 'MARKET_MANAGER' && e.role !== 'ADMIN' && e.role !== 'BACK_OFFICE' && subAreasIn(e.areaId).length) {
                   <div class="sub-area-chips"><span class="sub-area-chip floater">Floater</span></div>
                 }
               </td>
               <td data-label="Home store">
-                @if (e.storeless) {
+                @if (e.role === 'AREA_MANAGER') {
+                  <span class="ops-chip"><i class="bi bi-eye-fill"></i>View only</span>
+                } @else if (e.storeless) {
                   <span class="ops-chip"><i class="bi bi-briefcase-fill"></i>Operations</span>
                 } @else if (e.areaId && e.active && auth.canManage()) {
                   <div class="d-flex align-items-center gap-2">
@@ -257,7 +261,7 @@
                   {{ e.active ? 'Active' : 'Inactive' }}
                 </span>
               </td>
-              @if (auth.isAdmin()) {
+              @if (auth.isAreaAdmin()) {
                 <td data-label="Sign-in" class="small">
                   @if (!e.loginEnabled) {
                     <span class="text-muted-2">No login</span>
@@ -268,16 +272,19 @@
                   }
                 </td>
               }
-              @if (auth.isAdmin()) {
+              @if (auth.isAreaAdmin()) {
+                <!-- Market Managers: everything an admin does for people up to Manager, except removing them. -->
                 <td class="td-actions text-end text-nowrap">
+                  @if (canEdit(e)) {
                   <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="openEdit(e)" title="Edit">
                     <i class="bi bi-pencil"></i>
                   </button>
-                  @if (e.active) {
+                  }
+                  @if (e.active && canEdit(e)) {
                     <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="resetPassword(e)" title="Reset password">
                       <i class="bi bi-key"></i>
                     </button>
-                    @if (e.id !== auth.user()?.id) {
+                    @if (auth.isAdmin() && e.id !== auth.user()?.id) {
                       <button type="button" class="btn btn-sm btn-outline-danger" (click)="deactivate(e)" title="Deactivate">
                         <i class="bi bi-person-dash"></i>
                       </button>
@@ -387,7 +394,7 @@
                   @if (editing()!.smsConsentAt) { on {{ editing()!.smsConsentAt | date: 'MMM d, y' }} }
                   {{ editing()!.smsConsentBy ? '· recorded by ' + editing()!.smsConsentBy : '· by themselves' }}
                 </div>
-              } @else if (!auth.isAdmin() && !form.controls.smsOptIn.value) {
+              } @else if (!auth.isAreaAdmin() && !form.controls.smsOptIn.value) {
                 <div class="form-text">Turned on from their account menu.</div>
               }
             </div>
@@ -399,7 +406,7 @@
       </div>
       <div class="col-md-4">
         <label class="form-label" for="eRole">Role</label>
-        <select id="eRole" class="form-select" formControlName="role">
+        <select id="eRole" class="form-select" formControlName="role" (change)="onFormRoleChange()">
           @for (r of formRoleChoices(); track r.value) {
             <option [ngValue]="r.value">{{ r.label }}</option>
           }
@@ -414,7 +421,7 @@
           <div class="form-text">On the schedule as Work / Off. No store.</div>
         </div>
       }
-      @if (form.controls.role.value !== 'MARKET_MANAGER' || formActsAsOps()) {
+      @if (form.controls.role.value !== 'MARKET_MANAGER' || formActsAsOps() || formMarketOnSchedule()) {
       <div class="col-md-5">
         <label class="form-label" for="eArea">{{ form.controls.role.value === 'MARKET_MANAGER' ? 'Schedule area' : 'Area' }} @if (!areaRequired()) { <span class="text-muted-2 small">(optional)</span> }</label>
         <select id="eArea" class="form-select" formControlName="areaId" (change)="onFormAreaChange()"
@@ -441,7 +448,7 @@
         <div class="col-md-5">
           <label class="form-label" for="eSubArea">Sub area</label>
           <select id="eSubArea" class="form-select" formControlName="subAreaId">
-            <option [ngValue]="null">Floater (no sub area)</option>
+            <option [ngValue]="null">{{ formViewOnly() ? 'Whole area' : 'Floater (no sub area)' }}</option>
             @for (s of subAreasIn(form.controls.areaId.value); track s.id) {
               <option [ngValue]="s.id">{{ s.name }}</option>
             }
@@ -490,14 +497,14 @@
           </div>
         </div>
       }
-      @if (form.controls.role.value === 'MANAGER' && !formActsAsOps()) {
+      @if ((form.controls.role.value === 'MANAGER' || form.controls.role.value === 'MARKET_MANAGER') && !formActsAsOps()) {
         <div class="col-12">
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" role="switch" id="eOnSchedule" formControlName="onSchedule" />
             <label class="form-check-label fw-semibold" for="eOnSchedule">Works shifts (on the schedule)</label>
           </div>
           <div class="form-text">
-            Off = only manages, not on the schedule.
+            {{ form.controls.role.value === 'MARKET_MANAGER' ? 'On = pick the area (and store) whose schedule shows them, on top.' : 'Off = only manages, not on the schedule.' }}
           </div>
         </div>
       }

@@ -4,7 +4,7 @@ import { AuthService } from './auth.service';
 import { apiOrigin } from './api-base';
 
 /** What kind of data changed on another screen. "resync" means: we may have missed changes, reload anyway. */
-export type LiveTopic = 'schedule' | 'dayoff' | 'people' | 'timeclock' | 'resync';
+export type LiveTopic = 'schedule' | 'dayoff' | 'people' | 'timeclock' | 'changes' | 'resync';
 
 export interface LiveChange {
   topic: LiveTopic;
@@ -175,7 +175,7 @@ export class LiveService {
     try {
       const body = JSON.parse(data) as { topic?: string; byName?: string | null };
       const topic = body.topic as LiveTopic;
-      if (['schedule', 'dayoff', 'people', 'timeclock'].includes(topic)) {
+      if (['schedule', 'dayoff', 'people', 'timeclock', 'changes'].includes(topic)) {
         this.changes$.next({ topic, byName: body.byName ?? null });
       }
     } catch {

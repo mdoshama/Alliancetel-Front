@@ -156,7 +156,7 @@ export class StoresPage implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.auth.isAdmin()) {
+    if (this.auth.isAreaAdmin()) {
       this.api.areas().subscribe((list) => this.areas.set(list));
     }
     this.load();

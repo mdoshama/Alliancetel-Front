@@ -9680,3 +9680,400 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
     }
   }
 }
+
+/* ---------- Area Managers and change requests ---------- */
+.role-badge.role-AREA_MANAGER {
+  color: #0f5132;
+  background: #d9f2e4;
+  border: 1px solid #9ad9b8;
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 1.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--at-red);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.sidebar-collapsed .nav-badge {
+  position: absolute;
+  margin: -1.1rem 0 0 1.4rem;
+}
+
+.cr-tabs button {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.9rem;
+}
+
+.cr-count {
+  min-width: 1.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--at-red);
+  color: #fff;
+  font-size: 0.7rem;
+  line-height: 1.2rem;
+}
+
+.cr-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 0.9rem;
+}
+
+.cr-card {
+  display: flex;
+  flex-direction: column;
+  border-left: 4px solid var(--at-primary);
+
+  &.is-done {
+    border-left-color: var(--at-green);
+  }
+
+  &.is-declined {
+    border-left-color: var(--at-red);
+  }
+}
+
+.cr-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.9rem 1rem 0;
+}
+
+.cr-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(var(--at-primary-rgb), 0.12);
+  color: var(--at-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cr-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.cr-name {
+  font-weight: 600;
+}
+
+.cr-meta {
+  color: var(--at-muted);
+  font-size: 0.78rem;
+
+  i {
+    margin-right: 0.2rem;
+  }
+}
+
+.cr-dot {
+  margin: 0 0.3rem;
+}
+
+.cr-status {
+  margin-left: auto;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &.status-OPEN {
+    background: #fff4d6;
+    color: #8a5a00;
+  }
+
+  &.status-DONE {
+    background: rgba(var(--at-green-rgb), 0.14);
+    color: var(--at-green);
+  }
+
+  &.status-DECLINED {
+    background: rgba(var(--at-red-rgb), 0.12);
+    color: #c4261d;
+  }
+}
+
+.cr-body {
+  flex: 1;
+  padding: 0.8rem 1rem 1rem;
+}
+
+.cr-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--at-fill-2);
+  color: var(--at-label);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cr-message {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cr-reply {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: var(--at-fill-2);
+  font-size: 0.9rem;
+
+  > i {
+    margin-top: 0.1rem;
+  }
+}
+
+.cr-card.is-done .cr-reply > i {
+  color: var(--at-green);
+}
+
+.cr-card.is-declined .cr-reply > i {
+  color: var(--at-red);
+}
+
+.cr-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--at-border);
+}
+
+.cr-days {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding-bottom: 2px;
+
+  button {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.6rem;
+    min-height: 3rem;
+    padding: 0.3rem 0.45rem;
+    white-space: nowrap;
+    border: 1px solid var(--at-border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--at-label);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.15;
+
+    &.active {
+      border-color: var(--at-primary);
+      background: var(--at-primary);
+      color: #fff;
+    }
+  }
+
+  .cr-dn {
+    font-size: 1rem;
+  }
+}
+
+/* ---------- Visitors from other areas (Operations, Trainers) ---------- */
+.visitors-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.visitors-title {
+  color: var(--at-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.visitor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--at-border);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.8rem;
+
+  .visitor-day {
+    color: var(--at-primary);
+    font-weight: 700;
+  }
+
+  .visitor-name {
+    font-weight: 600;
+  }
+
+  .visitor-store {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--at-muted);
+  }
+}
+
+/* ---------- Area Manager drafts: proposed days ---------- */
+.day-chip.is-proposed {
+  outline: 2px dashed var(--at-orange);
+  outline-offset: 1px;
+}
+
+.proposed-flag {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  padding: 0 0.35rem 0 0.1rem;
+  border-radius: 999px;
+  background: var(--at-orange);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.propose-who {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.proposal-bar {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--at-border);
+  border-radius: var(--at-radius);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.proposal-count {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.proposal-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--at-orange);
+  color: #fff;
+}
+
+.proposal-chips {
+  display: flex;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 4.2rem;
+  overflow-y: auto;
+}
+
+.proposal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--at-fill-2);
+  font-size: 0.76rem;
+
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--at-muted);
+    line-height: 1;
+  }
+}
+
+.proposal-note {
+  flex: 1 1 160px;
+  max-width: 260px;
+}
+
+.cr-items {
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--at-border);
+  border-radius: 10px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.85rem;
+
+    + li {
+      border-top: 1px solid var(--at-border);
+    }
+  }
+}
+
+.cr-item-who {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-item-day {
+  color: var(--at-muted);
+  white-space: nowrap;
+}
+
+.cr-item-from {
+  color: var(--at-muted);
+  text-decoration: line-through;
+}
+
+.cr-item-to {
+  color: var(--at-orange);
+  font-weight: 700;
+}

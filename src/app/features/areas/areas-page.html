@@ -13,9 +13,11 @@
     </div>
   </div>
   <p class="text-muted-2 mb-1 small d-none d-lg-block">Groups of stores.</p>
-  <button type="button" class="btn btn-primary ms-auto" (click)="openCreate()">
-    <i class="bi bi-plus-lg me-1"></i> Add area
-  </button>
+  @if (auth.isAdmin()) {
+    <button type="button" class="btn btn-primary ms-auto" (click)="openCreate()">
+      <i class="bi bi-plus-lg me-1"></i> Add area
+    </button>
+  }
 </div>
 
 <div class="card">
@@ -61,7 +63,7 @@
               </td>
               <td data-label="Status">
                 <button type="button" class="area-switch" role="switch" [attr.aria-checked]="area.active"
-                        [class.on]="area.active" [disabled]="toggling() === area.id" (click)="toggle(area)"
+                        [class.on]="area.active" [disabled]="toggling() === area.id || !auth.isAdmin()" (click)="toggle(area)"
                         [title]="area.active ? 'On: shown for scheduling' : 'Off: hidden until it is ready'">
                   <span class="area-switch-track"><span class="area-switch-knob"></span></span>
                   <span class="area-switch-label">{{ area.active ? 'On' : 'Off' }}</span>
@@ -72,12 +74,14 @@
                    title="Open schedule"><i class="bi bi-calendar3-week"></i></a>
                 <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="subAreaOf.set(area)"
                         title="Sub areas"><i class="bi bi-diagram-3"></i></button>
-                <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="openEdit(area)" title="Edit">
-                  <i class="bi bi-pencil"></i>
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-danger" (click)="remove(area)" title="Delete">
-                  <i class="bi bi-trash"></i>
-                </button>
+                @if (auth.isAdmin()) {
+                  <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="openEdit(area)" title="Edit">
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="remove(area)" title="Delete">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                }
               </td>
             </tr>
           }

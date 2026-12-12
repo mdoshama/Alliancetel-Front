@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'MANAGER' | 'MARKET_MANAGER' | 'EMPLOYEE' | 'OPERATIONS' | 'BACK_OFFICE';
+export type Role = 'ADMIN' | 'MANAGER' | 'MARKET_MANAGER' | 'AREA_MANAGER' | 'EMPLOYEE' | 'OPERATIONS' | 'TRAINER' | 'BACK_OFFICE';
 export type DayOffStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** UNSET: not decided yet, a blank day in a draft a manager builds by hand. */
 export type DayType = 'WORK' | 'OFF' | 'REQUESTED_OFF' | 'UNSET';
@@ -739,6 +739,33 @@ export interface Schedule {
   blankDays?: number;
   /** The area's sub areas, A to Z (managers and admins only); empty when the area isn't split. */
   subAreas?: SubAreaRef[];
+  /** Operations and Trainers from other areas visiting one of this area's stores this week. */
+  visitors?: ScheduleVisitor[];
+}
+
+export interface ScheduleVisitor {
+  employeeId: number;
+  employeeName: string;
+  role: Role;
+  homeAreaName: string;
+  date: string;
+  storeId: number;
+  storeName: string;
+  storeColor: string | null;
+}
+
+/** A store someone can be sent to visit, in any area. */
+export interface VisitStore {
+  id: number;
+  name: string;
+  areaId: number;
+  areaName: string;
+  color: string | null;
+}
+
+/** Operations and Trainers: on the schedule as Work or Off, and can visit any store in any area. */
+export function isRoamingRole(role: string | null | undefined): boolean {
+  return role === 'OPERATIONS' || role === 'TRAINER';
 }
 
 /** Managers of either kind (one area, or a Market Manager of several). */
@@ -750,8 +777,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Admin',
   MANAGER: 'Manager',
   MARKET_MANAGER: 'Market Manager',
+  AREA_MANAGER: 'Area Manager',
   EMPLOYEE: 'Employee',
   OPERATIONS: 'Operations',
+  TRAINER: 'Trainer',
   BACK_OFFICE: 'Back office',
 };
 
@@ -923,4 +952,40 @@ export interface StoreClosure {
   /** Every active store in the area is closed. */
   wholeArea: boolean;
   stores: { id: number; name: string; color: string }[];
+}
+
+export type ChangeRequestStatus = 'OPEN' | 'DONE' | 'DECLINED';
+
+/** An Area Manager (view only) asking the area's manager / Market Manager to change something on a week's schedule. */
+export interface ChangeRequest {
+  id: number;
+  areaId: number;
+  areaName: string;
+  /** The sub area the asker looks after; null = the whole area. */
+  subAreaName: string | null;
+  requestedById: number;
+  requestedByName: string;
+  /** Monday of the week, 'yyyy-MM-dd'. */
+  weekStart: string;
+  /** The day it's about, or null for the week in general. */
+  workDate: string | null;
+  message: string;
+  status: ChangeRequestStatus;
+  reply: string | null;
+  decidedBy: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  canDecide: boolean;
+  canCancel: boolean;
+  /** A draft's proposed days; empty for a request in words only. */
+  items?: ChangeRequestItem[];
+}
+
+export interface ChangeRequestItem {
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  /** What the schedule had when it was sent, e.g. "Off" or a store's name. */
+  fromLabel: string | null;
+  toLabel: string;
 }

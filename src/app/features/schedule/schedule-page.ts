@@ -30,6 +30,8 @@ import {
   WeekRequestStatus,
   WeekRequestPerson,
   PastWeekStatus,
+  VisitStore,
+  isRoamingRole,
 } from '../../core/models';
 import { RULES, formatPhone } from '../../core/validation';
 import { IMPACT_BADGE, approvalCard } from '../../core/day-off-impact';
@@ -108,15 +110,27 @@ interface StoreBoardRow {
   cells: { people: StorePerson[]; hours: DayHours | null; closed: boolean; short: boolean; min: number }[];
 }
 
+/** One day an Area Manager proposes to change: Off, or Work (at a store). */
+interface ProposedChange {
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  type: 'WORK' | 'OFF';
+  storeId: number | null;
+  /** What it would become, in a word: "Off", a store's name, "Work". */
+  label: string;
+}
+
 /** Someone with a day not placed yet (drafts built by hand). */
 function hasBlank(r: EmployeeRow): boolean {
   return r.days.some((c) => c.type === 'UNSET');
 }
 
-/** 0 = managers (on top), 1 = operations, 2 = employees, 3 = trainees (at the bottom). */
+/** 0 = Market Managers (on top), 1 = managers, 2 = operations and trainers, 3 = employees, 4 = trainees (at the bottom). */
 export function rowGroup(r: { role: string; trainee?: boolean }): number {
-  if (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') return 0;
-  return r.role === 'OPERATIONS' ? 1 : r.trainee ? 3 : 2;
+  if (r.role === 'MARKET_MANAGER') return 0;
+  if (r.role === 'MANAGER') return 1;
+  return r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 2 : r.trainee ? 4 : 3;
 }
 
 @Component({
@@ -331,8 +345,34 @@ export class SchedulePage implements OnInit {
   protected opsType: 'WORK' | 'OFF' = 'WORK';
   protected opsVisit: number | null = null;
 
-  /** Stores an Operations person can visit: the schedule's area. */
+  /** Stores of the schedule's own area, shown as buttons. */
   protected readonly opsStores = computed(() => this.schedule()?.stores ?? []);
+
+  /** Every store in every area (loaded the first time an Operations or Trainer day is opened). */
+  private readonly visitStores = signal<VisitStore[] | null>(null);
+  /** Operations and Trainers go anywhere: the other areas' stores, area by area. Empty for managers acting as Operations. */
+  protected readonly otherAreaStores = computed(() => {
+    const o = this.opsCell();
+    const s = this.schedule();
+    if (!o || !s || !isRoamingRole(o.row.role)) return [];
+    const groups = new Map<string, VisitStore[]>();
+    for (const st of this.visitStores() ?? []) {
+      if (st.areaId === s.areaId) continue;
+      groups.set(st.areaName, [...(groups.get(st.areaName) ?? []), st]);
+    }
+    return [...groups.entries()].map(([area, stores]) => ({ area, stores }));
+  });
+  /** The chosen visit is a store of another area (for the "Other area" list). */
+  protected opsVisitElsewhere(): number | null {
+    const v = this.opsVisit;
+    return v != null && !this.opsStores().some((st) => st.id === v) ? v : null;
+  }
+
+  private loadVisitStores(): void {
+    if (this.visitStores() !== null) return;
+    this.visitStores.set([]);
+    this.api.visitStores().subscribe({ next: (list) => this.visitStores.set(list), error: () => this.visitStores.set(null) });
+  }
 
   /** What an Operations work day says: just Work, or the store they visit. */
   protected opsLabel(cell: DayCell): string {
@@ -358,7 +398,102 @@ export class SchedulePage implements OnInit {
 
   /** A cell that does something when clicked. */
   protected canOpen(row: EmployeeRow, cell: DayCell): boolean {
-    return this.canEdit() || this.canRevoke(cell) || this.canVisit(row, cell);
+    return this.canEdit() || this.canRevoke(cell) || this.canVisit(row, cell) || this.canPropose();
+  }
+
+  // ---------- Area Managers: propose changes on the schedule (a draft sent to the manager) ----------
+  // They can't change the schedule. Tapping a day adds a proposed change to their draft; sending it puts the whole
+  // draft in front of the area's manager, who applies it or declines.
+
+  /** The draft being put together: one proposed change per person and day. */
+  protected readonly proposal = signal<ProposedChange[]>([]);
+  /** The day open in the "propose" dialog. */
+  protected readonly proposing = signal<{ row: EmployeeRow; dayIndex: number } | null>(null);
+  protected proposeType: 'WORK' | 'OFF' = 'OFF';
+  protected proposeStoreId: number | null = null;
+  protected proposalNote = '';
+  protected readonly sendingProposal = signal(false);
+
+  /** Area Managers propose on a week that is made and not over. */
+  protected readonly canPropose = computed(
+    () => this.auth.isAreaManager() && !!this.schedule() && addDays(this.weekStart(), 6) >= today(),
+  );
+
+  protected proposedFor(row: EmployeeRow, cell: DayCell): ProposedChange | undefined {
+    return this.proposal().find((c) => c.employeeId === row.employeeId && c.date === cell.date);
+  }
+
+  private openPropose(row: EmployeeRow, dayIndex: number): void {
+    const cell = row.days[dayIndex];
+    const existing = this.proposedFor(row, cell);
+    // Start from the opposite of what the day has now: that's the usual ask.
+    this.proposeType = existing ? existing.type : cell.type === 'WORK' ? 'OFF' : 'WORK';
+    this.proposeStoreId = existing ? existing.storeId : row.storeless ? null : (cell.storeId ?? row.homeStoreId ?? null);
+    this.proposing.set({ row, dayIndex });
+  }
+
+  /** The day as it is now, in a word. */
+  protected proposeNow(): string {
+    const p = this.proposing();
+    if (!p) return '';
+    const cell = p.row.days[p.dayIndex];
+    if (cell.type !== 'WORK') return 'Off';
+    return cell.storeName ?? (cell.visitStoreName ? `Visit ${cell.visitStoreName}` : 'Work');
+  }
+
+  protected addProposed(): void {
+    const p = this.proposing();
+    const s = this.schedule();
+    if (!p || !s) return;
+    const cell = p.row.days[p.dayIndex];
+    const store = this.proposeType === 'WORK' ? s.stores.find((st) => st.id === this.proposeStoreId) : undefined;
+    const change: ProposedChange = {
+      employeeId: p.row.employeeId,
+      employeeName: p.row.employeeName,
+      date: cell.date,
+      type: this.proposeType,
+      storeId: store?.id ?? null,
+      label: this.proposeType === 'OFF' ? 'Off' : store ? (p.row.storeless ? `Visit ${store.name}` : store.name) : 'Work',
+    };
+    this.proposal.update((list) => [
+      ...list.filter((c) => !(c.employeeId === change.employeeId && c.date === change.date)),
+      change,
+    ]);
+    this.proposing.set(null);
+  }
+
+  protected removeProposed(c?: ProposedChange): void {
+    const p = this.proposing();
+    const target = c ?? (p ? this.proposedFor(p.row, p.row.days[p.dayIndex]) : undefined);
+    if (target) this.proposal.update((list) => list.filter((x) => x !== target));
+    this.proposing.set(null);
+  }
+
+  protected clearProposal(): void {
+    this.proposal.set([]);
+    this.proposalNote = '';
+  }
+
+  /** Sends the draft to the area's manager. Nothing on the schedule changes until they apply it. */
+  protected sendProposal(): void {
+    const changes = this.proposal();
+    if (!changes.length || this.sendingProposal()) return;
+    this.sendingProposal.set(true);
+    this.api
+      .createChangeRequest({
+        weekStart: this.weekStart(),
+        workDate: changes.length === 1 ? changes[0].date : null,
+        message: this.proposalNote.trim() || null,
+        changes: changes.map((c) => ({ employeeId: c.employeeId, date: c.date, type: c.type, storeId: c.storeId })),
+      })
+      .subscribe({
+        next: () => {
+          this.sendingProposal.set(false);
+          this.clearProposal();
+          this.toast.success('Draft sent to your manager.');
+        },
+        error: () => this.sendingProposal.set(false),
+      });
   }
 
   protected saveOpsDay(): void {
@@ -998,6 +1133,7 @@ export class SchedulePage implements OnInit {
       return;
     }
     this.syncUrl();
+    this.proposal.set([]);
     this.editing.set(null);
     this.storeFilter.set(null);
     this.personSearch.set('');
@@ -2137,11 +2273,17 @@ export class SchedulePage implements OnInit {
 
   protected openCell(row: EmployeeRow, dayIndex: number): void {
     const cell = row.days[dayIndex];
+    if (this.auth.isAreaManager()) {
+      // View only: a tap proposes a change for their draft.
+      if (this.canPropose()) this.openPropose(row, dayIndex);
+      return;
+    }
     if (row.storeless) {
       // Operations: no store to pick, just Work or Off and an optional store visit.
       if (this.canEdit() || this.canVisit(row, cell)) {
         this.opsType = cell.type === 'WORK' ? 'WORK' : 'OFF';
         this.opsVisit = cell.visitStoreId ?? null;
+        if (isRoamingRole(row.role)) this.loadVisitStores();
         this.opsDay.set({ employeeId: row.employeeId, dayIndex });
       } else if (cell.type === 'REQUESTED_OFF' && this.canRevoke(cell)) {
         void this.revokeDayOff(row, cell);

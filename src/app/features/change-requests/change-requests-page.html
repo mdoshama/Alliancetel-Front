@@ -1,0 +1,176 @@
+<div class="page-toolbar">
+  @if (auth.isAdmin() && areas().length > 1) {
+    <div style="min-width: 200px">
+      <label class="form-label small text-muted-2 mb-1" for="crArea">Area</label>
+      <select id="crArea" class="form-select" [ngModel]="areaFilter()" (ngModelChange)="selectArea($event)">
+        <option [ngValue]="null">All areas</option>
+        @for (a of areas(); track a.id) {
+          <option [ngValue]="a.id">{{ a.name }}</option>
+        }
+      </select>
+    </div>
+  }
+  <div class="view-switch cr-tabs" role="tablist" aria-label="Requests">
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'OPEN'" [class.active]="tab() === 'OPEN'" (click)="tab.set('OPEN')">
+      <i class="bi bi-hourglass-split"></i> Waiting
+      @if (open().length) { <span class="cr-count">{{ open().length }}</span> }
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'ANSWERED'" [class.active]="tab() === 'ANSWERED'" (click)="tab.set('ANSWERED')">
+      <i class="bi bi-check2-all"></i> Answered
+    </button>
+  </div>
+  @if (auth.isAreaManager()) {
+    <button type="button" class="btn btn-primary ms-auto" (click)="startRequest()">
+      <i class="bi bi-plus-lg me-1"></i> Request a change
+    </button>
+  }
+</div>
+
+@if (loading()) {
+  <div class="card"><div class="empty-state"><div class="spinner-border text-primary"></div></div></div>
+} @else if (shown().length === 0) {
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi" [class]="tab() === 'OPEN' ? 'bi bi-inbox' : 'bi bi-archive'"></i>
+      <p class="mb-0 fw-semibold text-body">{{ tab() === 'OPEN' ? 'Nothing waiting' : 'Nothing answered yet' }}</p>
+    </div>
+  </div>
+} @else {
+  <div class="cr-list">
+    @for (r of shown(); track r.id) {
+      <article class="card cr-card" [class.is-done]="r.status === 'DONE'" [class.is-declined]="r.status === 'DECLINED'">
+        <header class="cr-head">
+          <span class="cr-avatar">{{ initials(r.requestedByName) }}</span>
+          <div class="cr-who">
+            <span class="cr-name">{{ r.requestedByName }}</span>
+            <span class="cr-meta">
+              <i class="bi bi-geo-alt"></i>{{ r.areaName }}@if (r.subAreaName) { · {{ r.subAreaName }} }
+              <span class="cr-dot">·</span>{{ r.createdAt | date: 'MMM d, h:mm a' }}
+            </span>
+          </div>
+          <span class="cr-status status-{{ r.status }}">{{ statusLabel(r.status) }}</span>
+        </header>
+        <div class="cr-body">
+          <a class="cr-when" routerLink="/schedules"
+             [queryParams]="{ area: r.areaId, week: r.weekStart }" title="Open this week's schedule">
+            <i class="bi bi-calendar3-week"></i>
+            @if (r.workDate) {
+              {{ format(r.workDate, { weekday: 'long', month: 'short', day: 'numeric' }) }}
+            } @else {
+              Week of {{ weekRange(r.weekStart) }}
+            }
+            <i class="bi bi-arrow-up-right small"></i>
+          </a>
+          <p class="cr-message">{{ r.message }}</p>
+          @if (r.items?.length) {
+            <!-- A draft: each proposed day, from what the schedule had to what they ask for. -->
+            <ul class="cr-items">
+              @for (i of r.items; track i.employeeId + i.date) {
+                <li>
+                  <span class="cr-item-who">{{ i.employeeName }}</span>
+                  <span class="cr-item-day">{{ format(i.date, { weekday: 'short', day: 'numeric' }) }}</span>
+                  <span class="cr-item-from">{{ i.fromLabel ?? '—' }}</span>
+                  <i class="bi bi-arrow-right"></i>
+                  <span class="cr-item-to">{{ i.toLabel }}</span>
+                </li>
+              }
+            </ul>
+          }
+          @if (r.status !== 'OPEN') {
+            <div class="cr-reply">
+              <i class="bi" [class]="r.status === 'DONE' ? 'bi bi-check-circle-fill' : 'bi bi-x-circle-fill'"></i>
+              <div>
+                @if (r.reply) { <p class="mb-0">{{ r.reply }}</p> }
+                <span class="cr-meta">{{ r.decidedBy }}@if (r.decidedAt) { · {{ r.decidedAt | date: 'MMM d, h:mm a' }} }</span>
+              </div>
+            </div>
+          }
+        </div>
+        @if (r.canDecide || r.canCancel) {
+          <footer class="cr-actions">
+            @if (r.canDecide) {
+              <button type="button" class="btn btn-outline-danger btn-sm" (click)="answer(r, false)">
+                <i class="bi bi-x-lg me-1"></i> Decline
+              </button>
+              @if (r.items?.length) {
+                <button type="button" class="btn btn-outline-success btn-sm" (click)="answer(r, true)" title="Mark done without changing the schedule">
+                  <i class="bi bi-check-lg me-1"></i> Done
+                </button>
+                <button type="button" class="btn btn-success btn-sm" (click)="answer(r, true, true)" title="Make these changes on the schedule">
+                  <i class="bi bi-magic me-1"></i> Apply
+                </button>
+              } @else {
+                <button type="button" class="btn btn-success btn-sm" (click)="answer(r, true)">
+                  <i class="bi bi-check-lg me-1"></i> Done
+                </button>
+              }
+            }
+            @if (r.canCancel) {
+              <button type="button" class="btn btn-light border btn-sm" (click)="cancel(r)">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Take back
+              </button>
+            }
+          </footer>
+        }
+      </article>
+    }
+  </div>
+}
+
+<!-- Area Managers: ask for a change -->
+<app-modal [open]="formOpen()" title="Request a change" (closed)="formOpen.set(false)">
+  <div class="mb-3">
+    <label class="form-label" for="crWeek">Week</label>
+    <select id="crWeek" class="form-select" [(ngModel)]="formWeek" (ngModelChange)="onFormWeek()">
+      @for (w of weekChoices(); track w) {
+        <option [ngValue]="w">{{ weekRange(w) }}</option>
+      }
+    </select>
+  </div>
+  <div class="mb-3">
+    <span class="form-label d-block">Day</span>
+    <div class="cr-days" role="radiogroup" aria-label="Day">
+      <button type="button" role="radio" [attr.aria-checked]="formDay === ''" [class.active]="formDay === ''" (click)="formDay = ''">Whole week</button>
+      @for (d of weekDays(); track d) {
+        <button type="button" role="radio" [attr.aria-checked]="formDay === d" [class.active]="formDay === d" (click)="formDay = d">
+          <span class="cr-wd">{{ format(d, { weekday: 'short' }) }}</span>
+          <span class="cr-dn">{{ format(d, { day: 'numeric' }) }}</span>
+        </button>
+      }
+    </div>
+  </div>
+  <div>
+    <label class="form-label" for="crMessage">What should change?</label>
+    <textarea id="crMessage" class="form-control" rows="4" [maxlength]="maxMessage" [(ngModel)]="formMessage"
+              placeholder="e.g. Move Sam to the Main St store on Friday"></textarea>
+    <div class="form-text text-end">{{ formMessage.length }}/{{ maxMessage }}</div>
+  </div>
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light border" (click)="formOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="!formMessage.trim() || saving()" (click)="send()">
+      @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-send me-1"></i> }
+      Send
+    </button>
+  </ng-container>
+</app-modal>
+
+<!-- Managers and admins: answer a request -->
+<app-modal [open]="!!answering()" [title]="answering()?.apply ? 'Apply to the schedule' : answering()?.done ? 'Mark as done' : 'Decline request'" (closed)="answering.set(null)">
+  @if (answering(); as a) {
+    <p class="cr-message mb-3">{{ a.request.message }}</p>
+    @if (a.apply) {
+      <p class="small text-muted-2 mb-3"><i class="bi bi-magic me-1"></i>{{ a.request.items?.length }} day(s) will change on the draft schedule.</p>
+    }
+    <label class="form-label" for="crReply">Note <span class="text-muted-2 small">(optional)</span></label>
+    <textarea id="crReply" class="form-control" rows="3" maxlength="500" [(ngModel)]="reply"
+              [placeholder]="a.done ? 'e.g. Sam is at Main St on Friday' : 'Why not?'"></textarea>
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light border" (click)="answering.set(null)">Cancel</button>
+    <button type="button" class="btn" [class.btn-success]="answering()?.done" [class.btn-danger]="!answering()?.done"
+            [disabled]="saving()" (click)="confirmAnswer()">
+      @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+      {{ answering()?.apply ? 'Apply' : answering()?.done ? 'Done' : 'Decline' }}
+    </button>
+  </ng-container>
+</app-modal>

@@ -41,6 +41,12 @@
     @if (remoteNote(); as note) { <span class="live-note">· {{ note }}</span> }
   </div>
   <div class="ms-auto d-flex gap-2 toolbar-actions">
+    @if (auth.isAreaManager()) {
+      <!-- View only: changes are asked of the area's manager (in words here, or by tapping days on the schedule). -->
+      <a class="btn btn-outline-primary" routerLink="/change-requests" [queryParams]="{ week: weekStart(), new: 1 }">
+        <i class="bi bi-chat-left-text me-1"></i> Request a change
+      </a>
+    }
     <!-- Every tab has its own buttons; each acts on this tab's schedule only. -->
     @if (canChange() && schedule(); as s) {
       @if (s.status === 'DRAFT') {
@@ -99,7 +105,7 @@
         <i class="bi bi-trash3 me-1"></i> Delete
       </button>
     }
-    @if (schedule()?.status === 'PUBLISHED' || (auth.canManage() && schedule()?.status === 'DRAFT')) {
+    @if (schedule()?.status === 'PUBLISHED' || (auth.canOversee() && schedule()?.status === 'DRAFT')) {
       <button type="button" class="btn btn-outline-primary" [disabled]="pdfBusy() !== null" (click)="downloadPdf()"
               [attr.title]="isDraft() ? 'Download this draft as a PDF. It is marked DRAFT, since it can still change.' : null">
         @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-pdf me-1"></i> }
@@ -450,11 +456,11 @@
   </div>
 } @else if (loading()) {
   <div class="card"><div class="empty-state"><div class="spinner-border text-primary"></div></div></div>
-} @else if (!schedule() && auth.isEmployee()) {
+} @else if (!schedule() && !auth.canManage()) {
   <div class="card">
     <div class="empty-state">
       <i class="bi bi-hourglass"></i>
-      <p class="mb-1 fw-semibold text-body">Not published yet</p>
+      <p class="mb-1 fw-semibold text-body">{{ auth.isEmployee() ? 'Not published yet' : 'Not made yet' }}</p>
       <p class="mb-0">{{ weekLabel() }} · check back soon.</p>
     </div>
   </div>
@@ -606,7 +612,7 @@
         <div>
           <div class="stat-value fs-5">{{ s.status === 'PUBLISHED' ? 'Published' : 'Draft' }}</div>
           <div class="stat-label">
-            @if (s.publishedAt) { {{ s.publishedAt | date: 'MMM d, h:mm a' }} } @else { Click a day to change it }
+            @if (s.publishedAt) { {{ s.publishedAt | date: 'MMM d, h:mm a' }} } @else { {{ auth.canManage() ? 'Click a day to change it' : 'Not published yet' }} }
           </div>
         </div>
       </div>
@@ -630,7 +636,7 @@
       </div>
     </div>
     <div class="col-6 col-xl-3">
-      <a class="card stat-card h-100 text-decoration-none text-body" routerLink="/day-off-requests">
+      <a class="card stat-card h-100 text-decoration-none text-body" [routerLink]="auth.canManage() ? '/day-off-requests' : null">
         <div class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></div>
         <div>
           <div class="stat-value">{{ auth.canManage() ? askedRequests().length : s.pendingDayOffRequests }}</div>
@@ -736,7 +742,7 @@
       </div>
     }
   }
-  @if (s.coverageGaps.length > 0 && auth.canManage() && !(isHandDraft() && s.blankDays)) {
+  @if (s.coverageGaps.length > 0 && auth.canOversee() && !(isHandDraft() && s.blankDays)) {
     <section class="gap-card" aria-labelledby="gap-title">
       <div class="gap-head">
         <span class="gap-icon"><i class="bi bi-people"></i></span>
@@ -745,14 +751,14 @@
             Short-staffed · {{ s.coverageGaps.length }} store-day{{ s.coverageGaps.length === 1 ? '' : 's' }}
           </h2>
           <p class="gap-sub">
-            @if (s.status === 'DRAFT') {
+            @if (s.status === 'DRAFT' || !auth.canManage()) {
               Below minimum
             } @else {
               Below minimum · revert to draft to fix.
             }
           </p>
         </div>
-        @if (s.status === 'DRAFT') {
+        @if (s.status === 'DRAFT' && canEdit()) {
           <button type="button" class="btn btn-danger btn-sm gap-fix" [disabled]="working()" (click)="openFill()">
             <i class="bi bi-person-plus me-1"></i> Fix staffing
           </button>
@@ -760,7 +766,7 @@
       </div>
       <div class="gap-list">
         @for (g of shownGaps(); track g.gap.storeId + g.gap.date) {
-          <button type="button" class="gap-item" [disabled]="s.status !== 'DRAFT' || working()" (click)="openFill()"
+          <button type="button" class="gap-item" [disabled]="s.status !== 'DRAFT' || working() || !canEdit()" (click)="openFill()"
                   [attr.aria-label]="format(g.gap.date, { weekday: 'long' }) + ', ' + g.gap.storeName + ': ' + g.gap.scheduled + ' of ' + g.gap.required + ' scheduled'">
             <span class="gap-day">
               <span class="gd-wd">{{ format(g.gap.date, { weekday: 'short' }) }}</span>
@@ -791,13 +797,27 @@
         </button>
       }
     </section>
-  } @else if (s.storeCoverage.length > 0 && auth.canManage() && !(isHandDraft() && s.blankDays)) {
+  } @else if (s.storeCoverage.length > 0 && auth.canOversee() && !(isHandDraft() && s.blankDays)) {
     <div class="status-pill is-ok mb-3">
       <i class="bi bi-check-circle-fill"></i> All stores covered
       @if (autoMoves() > 0) { <span class="status-pill-sub">· {{ autoMoves() }} auto-moved</span> }
     </div>
   }
-  @if (noDayOff().length > 0 && auth.canManage()) {
+  @if (s.visitors?.length) {
+    <!-- Operations and Trainers from other areas who visit a store here this week. -->
+    <div class="visitors-strip mb-3" aria-label="Visiting this week">
+      <span class="visitors-title"><i class="bi bi-geo-alt-fill"></i> Visiting</span>
+      @for (v of s.visitors; track v.employeeId + v.date) {
+        <span class="visitor-chip" [style.--store-color]="v.storeColor"
+              [attr.title]="v.employeeName + ' (' + (v.role === 'TRAINER' ? 'Trainer' : 'Operations') + ', ' + v.homeAreaName + ')'">
+          <span class="visitor-day">{{ format(v.date, { weekday: 'short' }) }}</span>
+          <span class="visitor-name">{{ v.employeeName }}</span>
+          <span class="visitor-store"><span class="store-dot"></span>{{ v.storeName }}</span>
+        </span>
+      }
+    </div>
+  }
+  @if (noDayOff().length > 0 && auth.canOversee()) {
     <div class="alert alert-warning d-flex align-items-start py-2 no-day-off">
       <i class="bi bi-calendar2-x me-2 mt-1"></i>
       <div>
@@ -816,7 +836,7 @@
     <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <span class="fw-semibold">{{ s.areaName }}</span>
       <span class="badge status-badge status-{{ s.status }}">{{ s.status === 'PUBLISHED' ? 'Published' : 'Draft' }}</span>
-      @if (auth.canManage() && s.stores.length > 0) {
+      @if (auth.canOversee() && s.stores.length > 0) {
         <div class="view-switch ms-1" role="radiogroup" aria-label="Schedule view">
           <button type="button" role="radio" [attr.aria-checked]="view() === 'people'" [class.active]="view() === 'people'"
                   (click)="setView('people')"><i class="bi bi-people"></i> By employee</button>
@@ -844,7 +864,7 @@
         @for (st of s.stores; track st.id) {
           <span class="legend-store" [style.--store-color]="st.color"><span class="store-dot"></span>{{ st.name }}</span>
         }
-        @if (auth.canManage()) {
+        @if (auth.canOversee()) {
           <button type="button" class="btn btn-sm btn-light legend-toggle" [attr.aria-expanded]="legendOpen()"
                   (click)="legendOpen.set(!legendOpen())">
             <i class="bi bi-info-circle me-1"></i>Key
@@ -868,11 +888,11 @@
           }
         </div>
       }
-      @if (auth.canManage() && legendOpen()) {
+      @if (auth.canOversee() && legendOpen()) {
       <div class="legend legend-more w-100">
         <span class="legend-key"><i class="bi bi-star-fill" style="color: #e0a100"></i>Primary</span>
         <span><span class="day-chip type-OFF">{{ dayTypeLabels['OFF'] }}</span></span>
-        @if (auth.canManage()) {
+        @if (auth.canOversee()) {
           <span class="d-flex flex-wrap align-items-center gap-1">
             <span class="text-muted-2">Day off:</span>
             @for (k of legendSources; track k) {
@@ -882,7 +902,7 @@
         } @else {
           <span><span class="day-chip type-REQUESTED_OFF"><span class="chip-name">Day off</span></span></span>
         }
-        @if (auth.canManage()) {
+        @if (auth.canOversee()) {
           @if (askedRequests().length) { <span class="d-flex align-items-center gap-1"><span class="req-flag">Off?</span> asked off</span> }
           @if (regularRequests().length) { <span class="d-flex align-items-center gap-1"><span class="req-flag is-regular"><i class="bi bi-arrow-repeat"></i></span> regular day off</span> }
           @if (reservedRequests().length) { <span class="d-flex align-items-center gap-1"><span class="req-flag is-reserved"><i class="bi bi-cpu"></i></span> off by system</span> }
@@ -898,7 +918,7 @@
       </div>
       }
     </div>
-    @if (auth.canManage() && view() === 'stores') {
+    @if (auth.canOversee() && view() === 'stores') {
       @if (isHandDraft() && canEdit()) {
         <!-- Team: drag a name onto a store's day (or the store's name for the whole week, or Off). Drag a placed name
              back here to remove it. Phones: tap a name, then a day. -->
@@ -1095,6 +1115,7 @@
           }
           @if (p.cell.autoAssigned) { <i class="bi bi-arrow-left-right sb-moved" title="Moved automatically"></i> }
           @if (p.cell.manuallyEdited && showEdits()) { <span class="edited-dot"></span> }
+          @if (proposedFor(p.row, p.cell); as pc) { <span class="proposed-flag"><i class="bi bi-arrow-right-short"></i>{{ pc.label }}</span> }
         </button>
       </ng-template>
     } @else {
@@ -1108,7 +1129,7 @@
                 <th class="day-head" [class.is-today]="d === todayIso">
                   <span class="dow">
                     {{ format(d, { weekday: 'short' }) }}
-                    @if (auth.canManage() && dayHasGap(d)) { <span class="gap-dot" title="A store is below its minimum this day"></span> }
+                    @if (auth.canOversee() && dayHasGap(d)) { <span class="gap-dot" title="A store is below its minimum this day"></span> }
                   </span>
                   <span class="dom">{{ format(d, { month: 'short', day: 'numeric' }) }}</span>
                 </th>
@@ -1147,9 +1168,10 @@
                     <div class="emp-text">
                       <div class="emp-name">
                         {{ row.employeeName }}
-                        @if ((row.role === 'MANAGER' || row.role === 'MARKET_MANAGER')) { <span class="emp-manager"><i class="bi bi-person-badge-fill"></i> Manager</span> }
+                        @if ((row.role === 'MANAGER' || row.role === 'MARKET_MANAGER')) { <span class="emp-manager"><i class="bi bi-person-badge-fill"></i> {{ row.role === 'MARKET_MANAGER' ? 'Market Manager' : 'Manager' }}</span> }
                         @if (row.trainee) { <span class="emp-trainee"><i class="bi bi-mortarboard-fill"></i> In training</span> }
                         @if (row.role === 'OPERATIONS') { <span class="emp-ops-tag"><i class="bi bi-briefcase-fill"></i> Operations</span> }
+                        @if (row.role === 'TRAINER') { <span class="emp-ops-tag"><i class="bi bi-easel2-fill"></i> Trainer</span> }
                         @if (row.employeeId === auth.user()?.id) { <span class="you-tag">You</span> }
                       </div>
                       <!-- Phones: the Days column is hidden to leave room for the week, so the count goes here. -->
@@ -1161,7 +1183,7 @@
                       <div class="emp-sub" [class.d-none]="auth.isEmployee()">
                         @switch (row.storeless ? 'OPS' : row.storeRole) {
                           @case ('OPS') {
-                            <span class="emp-ops"><i class="bi bi-briefcase-fill"></i> Operations</span>
+                            <span class="emp-ops"><i class="bi bi-briefcase-fill"></i> {{ row.role === 'TRAINER' ? 'Trainer' : 'Operations' }}</span>
                           }
                           @case ('FLOATER') {
                             <span class="emp-floater"><i class="bi bi-shuffle"></i> Floater</span>
@@ -1203,7 +1225,8 @@
                       (dragover)="onDragOver($event, 'p' + row.employeeId + '-' + i, canDropOnPerson(row, i))"
                       (dragleave)="onDragLeave('p' + row.employeeId + '-' + i)"
                       (drop)="onDropOnPerson($event, row, i)">
-                    <button type="button" class="day-chip type-{{ cell.type }}" [class.editable]="canEdit()"
+                    <button type="button" class="day-chip type-{{ cell.type }}" [class.editable]="canEdit() || canPropose()"
+                            [class.is-proposed]="!!proposedFor(row, cell)"
                             [attr.draggable]="canDrag(cell) ? 'true' : null"
                             (dragstart)="onDragStart($event, row, i)" (dragend)="onDragEnd()"
                             [class.no-store]="cell.type === 'WORK' && !cell.storeId && !row.storeless"
@@ -1250,6 +1273,7 @@
                         <span class="approved-hint" title="This day off was approved"><i class="bi bi-moon-fill"></i></span>
                       }
                       @if (cell.manuallyEdited && auth.canManage() && showEdits()) { <span class="edited-dot"></span> }
+                      @if (proposedFor(row, cell); as pc) { <span class="proposed-flag"><i class="bi bi-arrow-right-short"></i>{{ pc.label }}</span> }
                       @if (cell.request; as rq) {
                         <span class="req-flag" [class.is-emergency]="rq.emergency" [class.is-reserved]="rq.reserved && !rq.regular" [class.is-regular]="rq.regular"
                               [attr.title]="rq.regular ? 'Regular day off (waiting for approval)' : rq.reserved ? 'Day off assigned by the system' : 'Asked for this day off' + (rq.reason ? ': ' + rq.reason : '')">@if (rq.regular) {<i class="bi bi-arrow-repeat"></i>} @else if (rq.reserved) {<i class="bi bi-cpu"></i>} @else {Off?}</span>
@@ -1337,7 +1361,7 @@
                 class="is-off" (click)="opsType = 'OFF'"><i class="bi bi-moon-fill"></i>Off</button>
       </div>
     }
-    @if (opsType === 'WORK' && opsStores().length) {
+    @if (opsType === 'WORK' && (opsStores().length || otherAreaStores().length)) {
       <div class="ops-visit-label"><i class="bi bi-geo-alt-fill"></i> Store visit</div>
       <div class="ops-visit-options" role="radiogroup" aria-label="Store visit">
         <button type="button" role="radio" [attr.aria-checked]="opsVisit === null" class="ops-visit is-none"
@@ -1349,6 +1373,20 @@
           </button>
         }
       </div>
+      @if (otherAreaStores().length) {
+        <!-- Operations and Trainers go to any store in any area. -->
+        <select class="form-select mt-2" aria-label="Store in another area" [class.border-primary]="opsVisitElsewhere() !== null"
+                [ngModel]="opsVisitElsewhere()" (ngModelChange)="opsVisit = $event">
+          <option [ngValue]="null">Another area…</option>
+          @for (g of otherAreaStores(); track g.area) {
+            <optgroup [label]="g.area">
+              @for (st of g.stores; track st.id) {
+                <option [ngValue]="st.id">{{ st.name }}</option>
+              }
+            </optgroup>
+          }
+        </select>
+      }
     }
   }
   <ng-container modal-footer>
@@ -1659,3 +1697,68 @@
     @if (working()) { <div class="text-center mt-2"><span class="spinner-border spinner-border-sm text-primary"></span></div> }
   }
 </app-modal>
+
+<!-- Area Managers: propose a change for one day (added to their draft) -->
+<app-modal [open]="proposing() !== null" title="Propose a change" (closed)="proposing.set(null)">
+  @if (proposing(); as p) {
+    <div class="propose-who">
+      <span class="emp-avatar">{{ initials(p.row.employeeName) }}</span>
+      <div>
+        <div class="fw-semibold">{{ p.row.employeeName }}</div>
+        <div class="small text-muted-2">{{ format(p.row.days[p.dayIndex].date, { weekday: 'long', month: 'short', day: 'numeric' }) }} · now {{ proposeNow() }}</div>
+      </div>
+    </div>
+    <div class="ops-day-switch mt-3" role="radiogroup" aria-label="Proposed day">
+      <button type="button" role="radio" [attr.aria-checked]="proposeType === 'WORK'" [class.active]="proposeType === 'WORK'"
+              (click)="proposeType = 'WORK'"><i class="bi bi-briefcase-fill"></i>Work</button>
+      <button type="button" role="radio" [attr.aria-checked]="proposeType === 'OFF'" [class.active]="proposeType === 'OFF'"
+              class="is-off" (click)="proposeType = 'OFF'"><i class="bi bi-moon-fill"></i>Off</button>
+    </div>
+    @if (proposeType === 'WORK' && schedule()?.stores?.length) {
+      <div class="ops-visit-label"><i class="bi bi-shop"></i> {{ p.row.storeless ? 'Store visit' : 'Store' }}</div>
+      <div class="ops-visit-options" role="radiogroup" aria-label="Store">
+        @if (p.row.storeless) {
+          <button type="button" role="radio" [attr.aria-checked]="proposeStoreId === null" class="ops-visit is-none"
+                  [class.active]="proposeStoreId === null" (click)="proposeStoreId = null">None</button>
+        }
+        @for (st of schedule()!.stores; track st.id) {
+          <button type="button" role="radio" [attr.aria-checked]="proposeStoreId === st.id" class="ops-visit"
+                  [class.active]="proposeStoreId === st.id" [style.--store-color]="st.color" (click)="proposeStoreId = st.id">
+            <span class="store-dot"></span>{{ st.name }}
+          </button>
+        }
+      </div>
+    }
+  }
+  <ng-container modal-footer>
+    @if (proposing(); as p) {
+      @if (proposedFor(p.row, p.row.days[p.dayIndex])) {
+        <button type="button" class="btn btn-outline-danger me-auto" (click)="removeProposed()">Remove</button>
+      }
+    }
+    <button type="button" class="btn btn-light" (click)="proposing.set(null)">Cancel</button>
+    <button type="button" class="btn btn-primary" (click)="addProposed()"><i class="bi bi-plus-lg me-1"></i>Add to draft</button>
+  </ng-container>
+</app-modal>
+
+@if (proposal().length > 0) {
+  <!-- The draft so far: stays at the bottom until it is sent or cleared. -->
+  <div class="proposal-bar" role="region" aria-label="Your draft">
+    <div class="proposal-count"><span class="proposal-n">{{ proposal().length }}</span> proposed</div>
+    <div class="proposal-chips">
+      @for (c of proposal(); track c.employeeId + c.date) {
+        <span class="proposal-chip">
+          <strong>{{ c.employeeName }}</strong> {{ format(c.date, { weekday: 'short' }) }} <i class="bi bi-arrow-right-short"></i>{{ c.label }}
+          <button type="button" aria-label="Remove" (click)="removeProposed(c)"><i class="bi bi-x"></i></button>
+        </span>
+      }
+    </div>
+    <input type="text" class="form-control form-control-sm proposal-note" maxlength="300" placeholder="Note (optional)"
+           aria-label="Note" [(ngModel)]="proposalNote" />
+    <button type="button" class="btn btn-light btn-sm" (click)="clearProposal()">Clear</button>
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="sendingProposal()" (click)="sendProposal()">
+      @if (sendingProposal()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-send me-1"></i> }
+      Send draft
+    </button>
+  </div>
+}

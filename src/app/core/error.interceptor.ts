@@ -12,7 +12,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       const silent =
         err.status === 401 ||
         ['/api/auth/login', '/api/auth/logout', '/api/auth/change-password', '/api/auth/forgot-password', '/api/auth/me/delete']
-          .some((path) => req.url.endsWith(path));
+          .some((path) => req.url.endsWith(path)) ||
+        // The menu badge is asked for on every page: a hiccup there (or a server not updated yet) is no one's problem.
+        req.url.split('?')[0].endsWith('/api/change-requests/open-count');
       if (!silent) {
         toast.error(describeError(err));
       }

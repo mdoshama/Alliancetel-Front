@@ -8,6 +8,8 @@ import { ConfirmService } from '../core/confirm.service';
 import { ToastService } from '../core/toast.service';
 import { formatPhone } from '../core/validation';
 import { HttpClient } from '@angular/common/http';
+import { ChangeBadgeService } from '../core/change-badge.service';
+import { LiveService } from '../core/live.service';
 import { MessagingInfo, ROLE_LABELS, Role } from '../core/models';
 import { SMS_CONSENT_TEXT } from '../features/legal/legal-info';
 
@@ -18,6 +20,8 @@ interface NavItem {
   icon: string;
   path: string;
   roles: Role[];
+  /** Shows the number of change requests waiting next to the label. */
+  badge?: 'changes';
 }
 
 interface NavSection {
@@ -36,7 +40,8 @@ const SECTIONS: NavSection[] = [
   {
     title: 'Workforce',
     items: [
-      { label: 'Weekly Schedule', employeeLabel: 'My Schedule', icon: 'bi-calendar3-week', path: '/schedules', roles: ALL },
+      { label: 'Weekly Schedule', employeeLabel: 'My Schedule', icon: 'bi-calendar3-week', path: '/schedules', roles: [...ALL, 'AREA_MANAGER'] },
+      { label: 'Change Requests', icon: 'bi-chat-left-text', path: '/change-requests', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER'], badge: 'changes' },
       { label: 'Day-off Requests', employeeLabel: 'My Days Off', icon: 'bi-calendar-x', path: '/day-off-requests', roles: ALL },
       { label: 'Employees', icon: 'bi-people', path: '/employees', roles: ['ADMIN'] },
       { label: 'My Team', icon: 'bi-people', path: '/employees', roles: ['MANAGER'] },
@@ -47,14 +52,14 @@ const SECTIONS: NavSection[] = [
   {
     title: 'Organization',
     items: [
-      { label: 'Areas', icon: 'bi-geo-alt', path: '/areas', roles: ['ADMIN'] },
+      { label: 'Areas', icon: 'bi-geo-alt', path: '/areas', roles: ['ADMIN', 'MARKET_MANAGER'] },
       { label: 'Stores', icon: 'bi-shop', path: '/stores', roles: ALL },
     ],
   },
 ];
 
 /** Shown in the sidebar footer; bump with each release. */
-export const APP_VERSION = '2.0';
+export const APP_VERSION = '2.1';
 
 const COLLAPSE_KEY = 'alliancetel.sidebarCollapsed';
 const DESKTOP_MIN_WIDTH = 992;
@@ -116,7 +121,18 @@ export class Shell {
         this.updateHeading();
         this.mobileOpen.set(false);
         this.menuOpen.set(false);
+        this.loadOpenChanges();
       });
+    this.live.on(['changes'], inject(DestroyRef), () => this.loadOpenChanges());
+  }
+
+  private readonly live = inject(LiveService);
+  private readonly changeBadge = inject(ChangeBadgeService);
+  /** Change requests waiting, shown next to "Change Requests" in the menu. */
+  protected readonly openChanges = this.changeBadge.open;
+
+  private loadOpenChanges(): void {
+    this.changeBadge.refresh();
   }
 
   /** Market Managers: work in another of their areas. The page reloads for that area. */
