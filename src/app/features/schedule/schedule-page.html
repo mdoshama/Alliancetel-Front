@@ -522,7 +522,7 @@
 } @else {
   @let s = schedule()!;
 
-  @if (auth.isEmployee() && myRow(); as me) {
+  @if (auth.selfService() && myRow(); as me) {
     <!-- The employee's own week: seven days in one row, on phones too. -->
     <section class="card mb-3 my-week" aria-label="Your week">
       <div class="my-week-head">
@@ -1193,6 +1193,7 @@
                         @if (row.trainee) { <span class="emp-trainee"><i class="bi bi-mortarboard-fill"></i> In training</span> }
                         @if (row.role === 'OPERATIONS') { <span class="emp-ops-tag"><i class="bi bi-briefcase-fill"></i> Operations</span> }
                         @if (row.role === 'TRAINER') { <span class="emp-ops-tag"><i class="bi bi-easel2-fill"></i> Trainer</span> }
+                        @if (row.role === 'AREA_MANAGER') { <span class="emp-manager"><i class="bi bi-eye-fill"></i> Area Manager</span> }
                         @if (row.employeeId === auth.user()?.id) { <span class="you-tag">You</span> }
                       </div>
                       <!-- Phones: the Days column is hidden to leave room for the week, so the count goes here. -->

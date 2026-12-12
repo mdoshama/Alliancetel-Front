@@ -58,7 +58,7 @@ export class EmployeesPage implements OnInit {
     { value: 'ADMIN', label: 'Admin' },
     { value: 'MANAGER', label: 'Manager' },
     { value: 'MARKET_MANAGER', label: 'Market Manager (several areas)' },
-    { value: 'AREA_MANAGER', label: 'Area Manager (view only)' },
+    { value: 'AREA_MANAGER', label: 'Area Manager (works shifts, views the area)' },
     { value: 'OPERATIONS', label: 'Operations (Work / Off, visits any store)' },
     { value: 'TRAINER', label: 'Trainer (Work / Off, visits any store)' },
     { value: 'EMPLOYEE', label: 'Employee' },
@@ -373,7 +373,7 @@ export class EmployeesPage implements OnInit {
   /** On the schedule without a store: Operations, or a manager acting as Operations. */
   protected formStoreless(): boolean {
     const role = this.form.controls.role.value;
-    return role === 'OPERATIONS' || role === 'TRAINER' || this.formActsAsOps() || this.formViewOnly();
+    return role === 'OPERATIONS' || role === 'TRAINER' || this.formActsAsOps();
   }
 
   /** A Market Manager who works shifts: on one area's schedule (on top), at any of its stores. */
@@ -388,7 +388,7 @@ export class EmployeesPage implements OnInit {
     if (this.editing()?.role !== role) this.form.controls.onSchedule.setValue(role !== 'MARKET_MANAGER');
   }
 
-  /** An Area Manager: views an area (or one sub area) and asks its manager for changes. No store, not scheduled. */
+  /** An Area Manager: works in a store like an employee, and views the area (or their sub area) and asks its manager for changes. */
   protected formViewOnly(): boolean {
     return this.form.controls.role.value === 'AREA_MANAGER';
   }
@@ -434,7 +434,7 @@ export class EmployeesPage implements OnInit {
       // The home store is always allowed; only other stores are listed.
       floatStoreIds: market || storeless ? [] : v.floatStoreIds.filter((id) => id !== v.homeStoreId),
       // Only managers can be off the schedule; Market Managers never are on it.
-      onSchedule: v.role !== 'AREA_MANAGER' && (storeless || (!market && ((v.role !== 'MANAGER' && !marketOn) || v.onSchedule))),
+      onSchedule: storeless || (!market && ((v.role !== 'MANAGER' && !marketOn) || v.onSchedule)),
       // Agreement to texts is for one number: a new number needs it again.
       smsOptIn: !!v.phone.trim() && v.smsOptIn && !this.phoneChanged(),
     };

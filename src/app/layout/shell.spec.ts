@@ -38,9 +38,9 @@ describe('Shell', () => {
     expect(labels).toEqual(['My Schedule', 'My Days Off', 'Stores']);
   });
 
-  it('shows Area Managers only the schedule and their change requests', async () => {
+  it('shows Area Managers the schedule, their change requests and their own days off', async () => {
     const { labels } = await renderAs('AREA_MANAGER');
-    expect(labels).toEqual(['Weekly Schedule', 'Change Requests']);
+    expect(labels).toEqual(['Weekly Schedule', 'Change Requests', 'My Days Off', 'Stores']);
   });
 
   it('shows back office only the Time Clock', async () => {

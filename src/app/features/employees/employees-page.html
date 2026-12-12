@@ -165,16 +165,12 @@
                 {{ e.role === 'MARKET_MANAGER' ? ((e.areaName ? [e.areaName] : []).concat(e.managedAreaNames ?? []).join(', ') || '—') : (e.areaName || '—') }}
                 @if (e.subAreaName) {
                   <div class="sub-area-chips"><span class="sub-area-chip">{{ e.subAreaName }}</span></div>
-                } @else if (e.role === 'AREA_MANAGER' && subAreasIn(e.areaId).length) {
-                  <div class="sub-area-chips"><span class="sub-area-chip">Whole area</span></div>
                 } @else if (e.role !== 'MARKET_MANAGER' && e.role !== 'ADMIN' && e.role !== 'BACK_OFFICE' && subAreasIn(e.areaId).length) {
                   <div class="sub-area-chips"><span class="sub-area-chip floater">Floater</span></div>
                 }
               </td>
               <td data-label="Home store">
-                @if (e.role === 'AREA_MANAGER') {
-                  <span class="ops-chip"><i class="bi bi-eye-fill"></i>View only</span>
-                } @else if (e.storeless) {
+                @if (e.storeless) {
                   <span class="ops-chip"><i class="bi bi-briefcase-fill"></i>Operations</span>
                 } @else if (e.areaId && e.active && auth.canManage()) {
                   <div class="d-flex align-items-center gap-2">
@@ -448,7 +444,7 @@
         <div class="col-md-5">
           <label class="form-label" for="eSubArea">Sub area</label>
           <select id="eSubArea" class="form-select" formControlName="subAreaId">
-            <option [ngValue]="null">{{ formViewOnly() ? 'Whole area' : 'Floater (no sub area)' }}</option>
+            <option [ngValue]="null">{{ formViewOnly() ? 'Whole area (floater)' : 'Floater (no sub area)' }}</option>
             @for (s of subAreasIn(form.controls.areaId.value); track s.id) {
               <option [ngValue]="s.id">{{ s.name }}</option>
             }

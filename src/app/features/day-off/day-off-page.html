@@ -1,5 +1,5 @@
 <!-- Employees: their week at a glance and one big button. -->
-@if (auth.isEmployee()) {
+@if (auth.selfService()) {
   <section class="dp-hero">
     <div class="dp-hero-top">
       <div class="dp-hero-info">
@@ -64,7 +64,7 @@
         <i class="bi bi-person me-1"></i> {{ mainActionLabel() === 'Request day off' ? 'My day off' : mainActionLabel() }}
       </button>
     }
-    @if (!auth.isEmployee()) {
+    @if (!auth.selfService()) {
       <button type="button" class="btn btn-primary" (click)="openCreate()">
         <i class="bi bi-calendar-plus me-1"></i> New request
       </button>
@@ -200,7 +200,7 @@
 }
 
 <!-- Filters: the area (admins) and a search; dates only where looking back matters. -->
-@if (!auth.isEmployee()) {
+@if (!auth.selfService()) {
   <div class="do-filters">
     @if (auth.isAdmin()) {
       <select class="form-select form-select-sm" aria-label="Area" [(ngModel)]="areaFilter" (ngModelChange)="applyFilters()">
@@ -208,7 +208,7 @@
         @for (a of areas(); track a.id) { <option [ngValue]="a.id">{{ a.name }}</option> }
       </select>
     }
-    @if (!auth.isEmployee()) {
+    @if (!auth.selfService()) {
       <div class="input-group input-group-sm do-search">
         <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
         <input type="search" class="form-control" placeholder="Search employee" aria-label="Search employee" [(ngModel)]="search"
@@ -422,7 +422,7 @@
     }
   </ul>
 }
-@if (!auth.isEmployee() || total() > pageSize()) {
+@if (!auth.selfService() || total() > pageSize()) {
 <app-pagination [page]="page()" [size]="pageSize()" [total]="total()" label="requests"
                 (pageChange)="goToPage($event)" (sizeChange)="changePageSize($event)" />
 }
@@ -450,7 +450,7 @@
       </button>
     </div>
   }
-  <div class="mb-3" [class.d-none]="auth.isEmployee() || forMe()">
+  <div class="mb-3" [class.d-none]="auth.selfService() || forMe()">
     <label class="form-label" for="nEmployee">Employee</label>
     @if (formEmployees().length > 8) {
       <div class="input-group input-group-sm mb-1">

@@ -128,11 +128,12 @@ function hasBlank(r: EmployeeRow): boolean {
   return r.days.some((c) => c.type === 'UNSET');
 }
 
-/** 0 = Market Managers (on top), 1 = managers, 2 = operations and trainers, 3 = employees, 4 = trainees (at the bottom). */
+/** 0 = Market Managers (on top), 1 = managers, 2 = Area Managers, 3 = operations and trainers, 4 = employees, 5 = trainees. */
 export function rowGroup(r: { role: string; trainee?: boolean }): number {
   if (r.role === 'MARKET_MANAGER') return 0;
   if (r.role === 'MANAGER') return 1;
-  return r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 2 : r.trainee ? 4 : 3;
+  if (r.role === 'AREA_MANAGER') return 2;
+  return r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 3 : r.trainee ? 5 : 4;
 }
 
 @Component({

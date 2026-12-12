@@ -43,6 +43,8 @@ const SECTIONS: NavSection[] = [
       { label: 'Weekly Schedule', employeeLabel: 'My Schedule', icon: 'bi-calendar3-week', path: '/schedules', roles: [...ALL, 'AREA_MANAGER'] },
       { label: 'Change Requests', icon: 'bi-chat-left-text', path: '/change-requests', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER'], badge: 'changes' },
       { label: 'Day-off Requests', employeeLabel: 'My Days Off', icon: 'bi-calendar-x', path: '/day-off-requests', roles: ALL },
+      // Area Managers ask for their own days off like employees.
+      { label: 'My Days Off', icon: 'bi-calendar-x', path: '/day-off-requests', roles: ['AREA_MANAGER'] },
       { label: 'Employees', icon: 'bi-people', path: '/employees', roles: ['ADMIN'] },
       { label: 'My Team', icon: 'bi-people', path: '/employees', roles: ['MANAGER'] },
       { label: 'Messages', icon: 'bi-chat-dots', path: '/messages', roles: ['ADMIN', 'MANAGER'] },
@@ -53,7 +55,7 @@ const SECTIONS: NavSection[] = [
     title: 'Organization',
     items: [
       { label: 'Areas', icon: 'bi-geo-alt', path: '/areas', roles: ['ADMIN', 'MARKET_MANAGER'] },
-      { label: 'Stores', icon: 'bi-shop', path: '/stores', roles: ALL },
+      { label: 'Stores', icon: 'bi-shop', path: '/stores', roles: [...ALL, 'AREA_MANAGER'] },
     ],
   },
 ];
@@ -284,10 +286,11 @@ export class Shell {
     const data = r.snapshot?.data ?? {};
     const employeeHeading = data['employeeHeading'] as string | undefined;
     const managerHeading = data['managerHeading'] as string | undefined;
-    const heading =
-      (this.auth.isEmployee() && employeeHeading) || (this.auth.isManager() && managerHeading) || data['heading'];
-    this.heading.set((heading as string) ?? '');
     const path = '/' + (this.router.url.split(/[?#]/)[0].split('/')[1] ?? '');
+    // Area Managers ask for their own days off like employees; the schedule they see is the whole area's.
+    const own = this.auth.isEmployee() || (this.auth.isAreaManager() && path === '/day-off-requests');
+    const heading = (own && employeeHeading) || (this.auth.isManager() && managerHeading) || data['heading'];
+    this.heading.set((heading as string) ?? '');
     const owner = this.sections().find((sec) => sec.items.some((i) => i.path === path));
     this.section.set(owner?.title ?? '');
   }

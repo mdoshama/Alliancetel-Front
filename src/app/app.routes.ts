@@ -45,7 +45,7 @@ export const routes: Routes = [
       {
         path: 'day-off-requests',
         title: 'Day-off Requests · AllianceTel',
-        data: { heading: 'Day-off Requests', employeeHeading: 'My Days Off', roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
+        data: { heading: 'Day-off Requests', employeeHeading: 'My Days Off', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER', 'EMPLOYEE'] },
         loadComponent: () => import('./features/day-off/day-off-page').then((m) => m.DayOffPage),
       },
       {
@@ -87,7 +87,7 @@ export const routes: Routes = [
       {
         path: 'stores',
         title: 'Stores · AllianceTel',
-        data: { heading: 'Stores', roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
+        data: { heading: 'Stores', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER', 'EMPLOYEE'] },
         loadComponent: () => import('./features/stores/stores-page').then((m) => m.StoresPage),
       },
       {

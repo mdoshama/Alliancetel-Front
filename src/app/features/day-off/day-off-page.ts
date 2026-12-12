@@ -257,7 +257,7 @@ export class DayOffPage implements OnInit {
   /** Managers and admins, for someone else: give the day(s) off now, approved, skipping the usual checks. */
   protected readonly formOverride = signal(false);
   protected readonly canOverride = computed(
-    () => !this.auth.isEmployee() && this.formEmployeeId() != null && this.formEmployeeId() !== this.auth.user()?.id,
+    () => !this.auth.selfService() && this.formEmployeeId() != null && this.formEmployeeId() !== this.auth.user()?.id,
   );
 
   // ---------- One row per day: tap to pick, swap, cancel or ask for an emergency ----------
@@ -654,7 +654,7 @@ export class DayOffPage implements OnInit {
   protected readonly myWeekRequests = signal<DayOffRequest[]>([]);
   protected readonly myWindow = signal<RequestWindow | null>(null);
   /** Shown for people who ask for themselves: employees, and managers who work shifts. */
-  protected readonly asksForSelf = computed(() => this.auth.isEmployee() || this.canAskForMe());
+  protected readonly asksForSelf = computed(() => this.auth.selfService() || this.canAskForMe());
   /** The weeks shown in the overview: the ones open now, else next week. */
   protected readonly myWeeks = computed(() => {
     const w = this.myWindow();
@@ -1432,7 +1432,7 @@ export class DayOffPage implements OnInit {
     if (r.date < this.todayIso || weekStartOf(r.date) < this.firstWeek()) return false;
     // Once that week's schedule is made, the manager moves days off there (on the schedule).
     if ((this.myWindow()?.publishedWeeks ?? this.window()?.publishedWeeks ?? []).includes(weekStartOf(r.date))) return false;
-    return r.employeeId === this.auth.user()?.id || (this.auth.canManage() && !this.auth.isEmployee());
+    return r.employeeId === this.auth.user()?.id || (this.auth.canManage() && !this.auth.selfService());
   }
 
   /** Opens the request form on that week: tapping a day with room moves this day off there. */
@@ -1470,7 +1470,7 @@ export class DayOffPage implements OnInit {
     // Employees request for themselves; managers for anyone in their own area, or for themselves.
     this.forMe.set(forMe && this.canAskForMe());
     this.formArea.set(this.auth.isAdmin() ? this.areaFilter : this.auth.areaId());
-    this.formEmployeeId.set(this.auth.isEmployee() || this.forMe() ? (me?.id ?? null) : null);
+    this.formEmployeeId.set(this.auth.selfService() || this.forMe() ? (me?.id ?? null) : null);
     this.formWeek.set(week ?? addDays(weekStartOf(today()), 7));
     this.api.dayOffWindow().subscribe({
       next: (w) => {
@@ -1563,11 +1563,11 @@ export class DayOffPage implements OnInit {
       return true;
     }
     // A week whose schedule is made: any day can be clicked, and asks about an emergency request.
-    if (this.madeWeek(date) && (this.selfService() || this.auth.isEmployee()) && !(mine && mine.status !== 'REJECTED')) {
+    if (this.madeWeek(date) && (this.selfService() || this.auth.selfService()) && !(mine && mine.status !== 'REJECTED')) {
       return false;
     }
     // A rejected day can be clicked while requests are open: it asks about an emergency request.
-    if (mine?.status === 'REJECTED' && (this.selfService() || this.auth.isEmployee())) {
+    if (mine?.status === 'REJECTED' && (this.selfService() || this.auth.selfService())) {
       return this.windowApplies() && !this.isOpenDay(date);
     }
     // A full or taken day can be clicked: it asks about an emergency request.
@@ -1656,12 +1656,12 @@ export class DayOffPage implements OnInit {
     }
     // The week's schedule is made: the manager decides now, so it can only go as an emergency.
     const have = this.myRequestOn(date);
-    if ((this.selfService() || this.auth.isEmployee()) && this.madeWeek(date) && !(have && have.status !== 'REJECTED')) {
+    if ((this.selfService() || this.auth.selfService()) && this.madeWeek(date) && !(have && have.status !== 'REJECTED')) {
       await this.askEmergency(date, false, false, true);
       return;
     }
     // Their request for this day was rejected: while requests are open they can ask again, as an emergency only.
-    if ((this.selfService() || this.auth.isEmployee()) && this.myRequestOn(date)?.status === 'REJECTED'
+    if ((this.selfService() || this.auth.selfService()) && this.myRequestOn(date)?.status === 'REJECTED'
       && (!this.windowApplies() || this.isOpenDay(date))) {
       await this.askEmergency(date, false, true);
       return;
@@ -1695,7 +1695,7 @@ export class DayOffPage implements OnInit {
    */
   private async offerMove(date: string): Promise<boolean> {
     if (this.formEmergency() || (this.formOverride() && this.canOverride())) return false;
-    const me = this.selfService() || this.auth.isEmployee();
+    const me = this.selfService() || this.auth.selfService();
     const picked = [...this.formDays()].filter((d) => !this.isMyRegular(d)).sort();
     const given = this.formMine()
       .filter((r) => !r.emergency && !r.reserved && r.status !== 'REJECTED' && r.date >= this.todayIso && r.date !== date)
@@ -1759,7 +1759,7 @@ export class DayOffPage implements OnInit {
 
   /** A full day, or past the weekly limit: asks whether this day should be sent as an emergency request. */
   private async askEmergency(date: string, full = false, rejected = false, made = false): Promise<void> {
-    const me = this.selfService() || this.auth.isEmployee();
+    const me = this.selfService() || this.auth.selfService();
     if (me && this.window()?.oneEmergencyPerMonth && this.window()?.emergencyUsedThisMonth) {
       this.toast.error("Emergency used this month.");
       return;
@@ -1868,7 +1868,7 @@ export class DayOffPage implements OnInit {
 
   private loadFormEmployees(): void {
     const areaId = this.formArea();
-    if (this.auth.isEmployee()) {
+    if (this.auth.selfService()) {
       return;
     }
     if (areaId == null) {

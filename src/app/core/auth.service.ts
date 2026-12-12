@@ -61,8 +61,10 @@ export class AuthService {
   /** Employees, and Operations people, who use the app like employees (their own schedule and days off). */
   readonly isEmployee = computed(() => this.role() === 'EMPLOYEE' || this.role() === 'OPERATIONS' || this.role() === 'TRAINER');
   readonly isBackOffice = computed(() => this.role() === 'BACK_OFFICE');
-  /** View only: sees their area's (or sub area's) schedule and asks its manager for changes. */
+  /** Works in a store like an employee; also sees their area's (or sub area's) schedule and asks its manager for changes. */
   readonly isAreaManager = computed(() => this.role() === 'AREA_MANAGER');
+  /** Asks for days off for themselves only: employees, Operations, Trainers and Area Managers. */
+  readonly selfService = computed(() => this.isEmployee() || this.isAreaManager());
   /** Admins and managers can build schedules and decide on requests. */
   readonly canManage = computed(() => this.isAdmin() || this.isManager());
   /** Sees the schedule the way managers do (by store, coverage, who is primary), with or without changing it. */

@@ -186,7 +186,7 @@ export class SubAreaBoard {
         // Store staff of this area: managers first, then A to Z.
         this.people.set(
           r.people
-            .filter((p) => p.areaId === area.id && (p.role === 'EMPLOYEE' || p.role === 'MANAGER' || p.role === 'OPERATIONS' || p.role === 'TRAINER'))
+            .filter((p) => p.areaId === area.id && (p.role === 'EMPLOYEE' || p.role === 'MANAGER' || p.role === 'OPERATIONS' || p.role === 'TRAINER' || p.role === 'AREA_MANAGER'))
             .sort((a, b) => Number(b.role === 'MANAGER') - Number(a.role === 'MANAGER') || a.fullName.localeCompare(b.fullName)),
         );
         this.stores.set(r.stores.filter((s) => s.areaId === area.id && s.active).sort((a, b) => a.name.localeCompare(b.name)));

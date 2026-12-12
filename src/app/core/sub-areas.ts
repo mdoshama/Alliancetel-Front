@@ -1,8 +1,9 @@
 import { EmployeeRow, Schedule } from './models';
 
-/** Market Managers on top, then managers, operations and trainers, employees, trainees. */
+/** Market Managers on top, then managers, Area Managers, operations and trainers, employees, trainees. */
 const roleRank = (r: { role: string; trainee?: boolean }) =>
-  r.role === 'MARKET_MANAGER' ? 0 : r.role === 'MANAGER' ? 1 : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 2 : r.trainee ? 4 : 3;
+  r.role === 'MARKET_MANAGER' ? 0 : r.role === 'MANAGER' ? 1 : r.role === 'AREA_MANAGER' ? 2
+    : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 3 : r.trainee ? 5 : 4;
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
@@ -20,7 +21,7 @@ export function subAreaRank(s: Pick<Schedule, 'subAreas'>, r: Pick<EmployeeRow, 
   if (subs.length === 0) return 0;
   const i = subs.findIndex((x) => x.id === r.subAreaId);
   if (i >= 0) return i + 1;
-  return roleRank(r) <= 2 ? 0 : subs.length + 1;
+  return roleRank(r) <= 3 ? 0 : subs.length + 1;
 }
 
 /** The heading of a group from {@link subAreaRank}. */
