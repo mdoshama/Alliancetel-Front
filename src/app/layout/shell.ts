@@ -142,8 +142,12 @@ export class Shell {
     const id = Number(value);
     if (!Number.isFinite(id) || id === this.auth.areaId()) return;
     this.auth.setArea(id);
-    const url = this.router.url;
-    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => this.router.navigateByUrl(url));
+    // The address may still name the area (and store) just left, e.g. /schedules?area=3&week=…: left in, the page
+    // would open on the old area again. Everything else (the week shown) is kept.
+    const tree = this.router.parseUrl(this.router.url);
+    const { area: _area, store: _store, ...rest } = tree.queryParams;
+    tree.queryParams = rest;
+    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => this.router.navigateByUrl(tree));
   }
 
   protected toggleSidebar(): void {

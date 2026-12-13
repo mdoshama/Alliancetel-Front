@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Role } from '../core/models';
 import { storeTestSession } from '../core/test-session';
 import { Shell } from './shell';
@@ -41,6 +41,29 @@ describe('Shell', () => {
   it('shows Area Managers the schedule, their change requests and their own days off', async () => {
     const { labels } = await renderAs('AREA_MANAGER');
     expect(labels).toEqual(['Weekly Schedule', 'Change Requests', 'My Days Off', 'Stores']);
+  });
+
+  it('switching area drops the old area from the address, so the page opens on the new one', async () => {
+    localStorage.clear();
+    storeTestSession('MARKET_MANAGER', {
+      managedAreas: [{ id: 2, name: 'San Diego' }, { id: 5, name: 'Los Angeles' }],
+    });
+    await TestBed.configureTestingModule({
+      imports: [Shell],
+      providers: [provideRouter([{ path: 'schedules', children: [] }]), provideHttpClient()],
+    }).compileComponents();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/schedules?area=2&week=2026-12-14');
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = (fixture.nativeElement as HTMLElement).querySelector('.area-switch select') as HTMLSelectElement;
+    select.value = '5';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    expect(router.url).toBe('/schedules?week=2026-12-14');
+    expect(localStorage.getItem('alliancetel.area')).toBe('5');
   });
 
   it('shows back office only the Time Clock', async () => {
