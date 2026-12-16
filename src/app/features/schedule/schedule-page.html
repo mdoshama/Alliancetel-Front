@@ -531,7 +531,7 @@
       </div>
       <div class="my-week-days">
         @for (cell of me.days; track cell.entryId) {
-          <div class="my-day" [class.is-work]="cell.type === 'WORK'" [class.is-off]="cell.type !== 'WORK'"
+          <div class="my-day" [class.is-changed]="!!cell.changedFrom" [class.is-work]="cell.type === 'WORK'" [class.is-off]="cell.type !== 'WORK'"
                [class.is-today]="cell.date === todayIso" [style.--store-color]="cell.type === 'WORK' ? cell.storeColor : null"
                [attr.title]="describe(cell)">
             <span class="my-day-dow">{{ format(cell.date, { weekday: 'short' }) }}</span>
@@ -546,6 +546,8 @@
             } @else {
               <span class="my-day-store">Off</span>
             }
+            @if (cell.changedFrom) { <span class="my-day-changed" [attr.title]="'Was ' + cell.changedFrom"><i class="bi bi-arrow-repeat"></i> Changed</span> }
+            @if (cell.lentTo) { <span class="my-day-changed is-lent" [attr.title]="'Covering ' + cell.lentTo"><i class="bi bi-box-arrow-up-right"></i> {{ cell.lentTo }}</span> }
           </div>
         }
       </div>
@@ -803,6 +805,14 @@
       @if (autoMoves() > 0) { <span class="status-pill-sub">· {{ autoMoves() }} auto-moved</span> }
     </div>
   }
+  @if (changedCount() > 0) {
+    <!-- Changed after the week was first published: everyone sees this, and each changed day is marked below. -->
+    <div class="changed-banner mb-3" role="status">
+      <span class="changed-banner-icon"><i class="bi bi-arrow-repeat"></i></span>
+      <span><strong>{{ changedCount() }} {{ changedCount() === 1 ? 'change' : 'changes' }}</strong> since this week was published</span>
+      <span class="changed-flag ms-auto"><i class="bi bi-arrow-repeat"></i>Changed</span>
+    </div>
+  }
   @if (s.borrowed?.length || canBorrow()) {
     <!-- People brought in from other areas for a day (rare: a store is short). They count at that store. -->
     <div class="visitors-strip mb-3" aria-label="Brought in from other areas">
@@ -1035,7 +1045,7 @@
                     @if (st.storeId !== null) {
                       <div class="sb-cell-head">
                         <span class="sb-count" [class.short]="c.short">
-                          {{ c.people.length }}@if (c.min > 0 && !c.closed) {<span class="min-of">/{{ c.min }}</span>}
+                          {{ c.people.length + c.guests.length }}@if (c.min > 0 && !c.closed) {<span class="min-of">/{{ c.min }}</span>}
                         </span>
                         <span class="sb-hours">{{ c.closed ? 'Closed' : (c.hours ? hoursLabel(c.hours) : '') }}</span>
                       </div>
@@ -1043,7 +1053,14 @@
                     @for (p of c.people; track p.row.employeeId) {
                       <ng-container *ngTemplateOutlet="personChip; context: { $implicit: p }" />
                     }
-                    @if (c.people.length === 0 && !c.closed) { <div class="sb-empty">Nobody</div> }
+                    @for (g of c.guests; track g.id) {
+                      <!-- Brought in from another area for the day. -->
+                      <span class="sb-guest" [class.is-changed]="g.addedAfterPublish" [attr.title]="g.employeeName + ' · from ' + (g.homeAreaName ?? 'another area')">
+                        <i class="bi bi-person-plus-fill"></i><span class="sb-guest-name">{{ g.employeeName }}</span>
+                        @if (g.homeAreaName) { <span class="sb-guest-area">{{ g.homeAreaName }}</span> }
+                      </span>
+                    }
+                    @if (c.people.length + c.guests.length === 0 && !c.closed) { <div class="sb-empty">Nobody</div> }
                   </td>
                 }
               </tr>
@@ -1136,6 +1153,7 @@
           }
           @if (p.cell.autoAssigned) { <i class="bi bi-arrow-left-right sb-moved" title="Moved automatically"></i> }
           @if (p.cell.manuallyEdited && showEdits()) { <span class="edited-dot"></span> }
+          @if (p.cell.changedFrom) { <i class="bi bi-arrow-repeat sb-changed" [attr.title]="'Changed · was ' + p.cell.changedFrom"></i> }
           @if (proposedFor(p.row, p.cell); as pc) { <span class="proposed-flag"><i class="bi bi-arrow-right-short"></i>{{ pc.label }}</span> }
         </button>
       </ng-template>
@@ -1194,6 +1212,7 @@
                         @if (row.role === 'OPERATIONS') { <span class="emp-ops-tag"><i class="bi bi-briefcase-fill"></i> Operations</span> }
                         @if (row.role === 'TRAINER') { <span class="emp-ops-tag"><i class="bi bi-easel2-fill"></i> Trainer</span> }
                         @if (row.role === 'AREA_MANAGER') { <span class="emp-manager"><i class="bi bi-eye-fill"></i> Area Manager</span> }
+                        @if (row.universalFloater) { <span class="emp-ops-tag" title="Universal floater: can be brought to any area"><i class="bi bi-globe2"></i> Universal</span> }
                         @if (row.employeeId === auth.user()?.id) { <span class="you-tag">You</span> }
                       </div>
                       <!-- Phones: the Days column is hidden to leave room for the week, so the count goes here. -->
@@ -1248,7 +1267,7 @@
                       (dragleave)="onDragLeave('p' + row.employeeId + '-' + i)"
                       (drop)="onDropOnPerson($event, row, i)">
                     <button type="button" class="day-chip type-{{ cell.type }}" [class.editable]="canEdit() || canPropose()"
-                            [class.is-proposed]="!!proposedFor(row, cell)"
+                            [class.is-proposed]="!!proposedFor(row, cell)" [class.is-changed]="!!cell.changedFrom"
                             [attr.draggable]="canDrag(cell) ? 'true' : null"
                             (dragstart)="onDragStart($event, row, i)" (dragend)="onDragEnd()"
                             [class.no-store]="cell.type === 'WORK' && !cell.storeId && !row.storeless"
@@ -1295,6 +1314,7 @@
                         <span class="approved-hint" title="This day off was approved"><i class="bi bi-moon-fill"></i></span>
                       }
                       @if (cell.manuallyEdited && auth.canManage() && showEdits()) { <span class="edited-dot"></span> }
+                      @if (cell.changedFrom) { <span class="changed-flag" [attr.title]="'Changed · was ' + cell.changedFrom"><i class="bi bi-arrow-repeat"></i>Changed</span> }
                       @if (cell.lentTo) { <span class="lent-flag" [attr.title]="'Covering ' + cell.lentTo"><i class="bi bi-box-arrow-up-right"></i> {{ cell.lentTo }}</span> }
                       @if (proposedFor(row, cell); as pc) { <span class="proposed-flag"><i class="bi bi-arrow-right-short"></i>{{ pc.label }}</span> }
                       @if (cell.request; as rq) {
@@ -1310,6 +1330,40 @@
               <tr><td colspan="9" class="text-center text-muted-2 py-4">
                 <i class="bi bi-search me-1"></i>No matches.
               </td></tr>
+            }
+            @if (guests().length) {
+              <!-- People brought in from other areas: on the schedule for the days they cover a store here. -->
+              <tr class="sub-area-row guest-head"><td colspan="9"><i class="bi bi-person-plus-fill me-1"></i>From other areas <span class="text-muted-2">· {{ guests().length }}</span></td></tr>
+              @for (g of guests(); track g.employeeId) {
+                <tr class="guest-row">
+                  <td>
+                    <div class="emp-cell">
+                      <span class="emp-avatar is-guest">{{ initials(g.employeeName) }}</span>
+                      <div class="emp-text">
+                        <div class="emp-name">{{ g.employeeName }}</div>
+                        <div class="emp-sub"><span class="emp-floater"><i class="bi bi-geo-alt"></i> {{ g.homeAreaName ?? 'Another area' }}</span></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="days-col"><strong>{{ g.workDays }}</strong></td>
+                  @for (b of g.days; track $index) {
+                    <td>
+                      @if (b) {
+                        <span class="day-chip type-WORK has-store guest-chip" [class.is-changed]="b.addedAfterPublish" [style.--store-color]="b.storeColor"
+                              [attr.title]="g.employeeName + ' covers ' + b.storeName">
+                          <span class="chip-name">{{ b.storeName }}</span>
+                          @if (b.addedAfterPublish) { <span class="changed-flag"><i class="bi bi-arrow-repeat"></i>Added</span> }
+                          @if (canBorrow()) {
+                            <button type="button" class="guest-remove" aria-label="Send back" title="Send back" (click)="sendBack(b)"><i class="bi bi-x"></i></button>
+                          }
+                        </span>
+                      } @else {
+                        <span class="guest-none">—</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
             }
           </tbody>
           @if (!auth.isEmployee()) {
@@ -1815,7 +1869,7 @@
         <optgroup [label]="g.area">
           @for (c of g.people; track c.employeeId) {
             <option [ngValue]="c.employeeId" [disabled]="c.day === 'OFF' || c.alreadyBorrowed">
-              {{ c.employeeName }}{{ c.homeStoreName ? ' · ' + c.homeStoreName : '' }}{{ c.alreadyBorrowed ? ' (covering elsewhere)' : c.day === 'OFF' ? ' (off)' : c.day === 'WORK' ? ' (working)' : '' }}
+              {{ c.employeeName }}{{ c.universalFloater ? ' · ' + c.areaName : c.homeStoreName ? ' · ' + c.homeStoreName : '' }}{{ c.alreadyBorrowed ? ' (covering elsewhere)' : c.day === 'OFF' ? ' (off)' : c.day === 'WORK' ? ' (working)' : '' }}
             </option>
           }
         </optgroup>

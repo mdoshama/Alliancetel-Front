@@ -15,7 +15,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const headers: Record<string, string> = isApi ? { 'X-Client-Id': TAB_ID } : {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   // Market Managers: the area they're working in, used when a request doesn't name one.
-  const area = isApi && auth.isMarketManager() ? auth.areaId() : null;
+  const area = isApi && auth.isManager() ? auth.areaId() : null;
   if (area != null) headers['X-Area-Id'] = String(area);
   const request = Object.keys(headers).length ? req.clone({ setHeaders: headers }) : req;
 

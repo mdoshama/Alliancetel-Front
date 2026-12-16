@@ -40,13 +40,14 @@ export class AuthService {
   readonly isAreaAdmin = computed(() => this.isAdmin() || this.isMarketManager());
   /** The areas they manage (empty for admins, who manage all, and for staff). */
   readonly managedAreas = computed(() => this.user()?.managedAreas ?? []);
-  /** A Market Manager works in one of their areas at a time, chosen at the top of the app (kept on this device). */
+  /** A Market Manager (or a manager who helps in other areas) works in one area at a time, chosen at the top of the app (kept on this device). */
   private readonly chosenArea = signal<number | null>(readChosenArea());
   /** The area the app is working in: a Market Manager's chosen one, everyone else's own area. */
   readonly areaId = computed<number | null>(() => {
     const u = this.user();
     if (!u) return null;
-    if (u.role === 'MARKET_MANAGER') {
+    if (u.role === 'MARKET_MANAGER' || u.role === 'MANAGER') {
+      // A manager who also helps in other areas picks one, like a Market Manager; with one area it's always theirs.
       const areas = u.managedAreas ?? [];
       const chosen = this.chosenArea();
       return areas.some((a) => a.id === chosen) ? chosen : (u.areaId ?? areas[0]?.id ?? null);
@@ -56,6 +57,7 @@ export class AuthService {
   readonly areaName = computed(() => {
     const u = this.user();
     if (u?.role === 'MARKET_MANAGER') return this.managedAreas().find((a) => a.id === this.areaId())?.name ?? null;
+    if (u?.role === 'MANAGER') return this.managedAreas().find((a) => a.id === this.areaId())?.name ?? u.areaName ?? null;
     return u?.areaName ?? null;
   });
   /** Employees, and Operations people, who use the app like employees (their own schedule and days off). */

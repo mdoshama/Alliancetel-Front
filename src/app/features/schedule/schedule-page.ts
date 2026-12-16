@@ -44,6 +44,7 @@ import { Modal } from '../../shared/modal';
 import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
+import { guestRows, withGuests } from '../../core/schedule-guests';
 
 const SCHEDULE_VIEW_KEY = 'alliancetel.scheduleView';
 const SCHEDULE_TAB_KEY = 'alliancetel.scheduleTab';
@@ -109,7 +110,7 @@ interface StoreBoardRow {
   min: number;
   /** Days whose minimum differs from the usual one, e.g. "Sun 2". */
   exceptions: string;
-  cells: { people: StorePerson[]; hours: DayHours | null; closed: boolean; short: boolean; min: number }[];
+  cells: { people: StorePerson[]; guests: BorrowedShift[]; hours: DayHours | null; closed: boolean; short: boolean; min: number }[];
 }
 
 /** One day an Area Manager proposes to change: Off, or Work (at a store). */
@@ -286,19 +287,22 @@ export class SchedulePage implements OnInit {
           .map((x) => `${this.format(x.d, { weekday: 'short' })} ${x.m}`)
           .join(' · '),
         cells: s.dates.map((_, i) => {
+          // Someone away at another area's store that day isn't here; someone brought in from another area is.
           const people = s.rows
-            .filter((r) => r.days[i].type === 'WORK' && r.days[i].storeId === c.storeId)
+            .filter((r) => r.days[i].type === 'WORK' && r.days[i].storeId === c.storeId && !r.days[i].lentTo)
             .map((r) => ({ row: r, dayIndex: i, cell: r.days[i] }))
             .sort(byName);
+          const guests = (s.borrowed ?? []).filter((b) => b.storeId === c.storeId && b.date === s.dates[i]);
           const hours = c.dailyHours[i] ?? null;
           const closed = c.storeId !== null && !!hours?.closed;
           const min = minOn(c, i);
           return {
             people,
+            guests,
             hours,
             closed,
             min,
-            short: c.storeId !== null && !closed && people.length < min,
+            short: c.storeId !== null && !closed && people.length + guests.length < min,
           };
         }),
       }));
@@ -404,11 +408,30 @@ export class SchedulePage implements OnInit {
     return this.canEdit() || this.canRevoke(cell) || this.canVisit(row, cell) || this.canPropose();
   }
 
+  /** People brought in from other areas, one line each, shown under the team on the schedule. */
+  protected readonly guests = computed(() => {
+    const s = this.schedule();
+    return s ? guestRows(s) : [];
+  });
+
+  // ---------- Changed after publishing: marked for everyone ----------
+
+  /** Days that read differently from when the week was first published, plus people brought in since. */
+  protected readonly changedCount = computed(() => {
+    const s = this.schedule();
+    if (!s) return 0;
+    return s.rows.reduce((n, r) => n + r.days.filter((c) => !!c.changedFrom).length, 0)
+      + (s.borrowed ?? []).filter((b) => b.addedAfterPublish).length;
+  });
+
   // ---------- Bringing someone in from another area for a day (Market Managers and admins; rare) ----------
 
-  /** Who can bring someone in: admins, and Market Managers in their areas, on a week that isn't over. */
+  /**
+   * Who can bring someone in from another area, on a week that isn't over: admins, Market Managers and the area's
+   * managers (universal floaters are listed first).
+   */
   protected readonly canBorrow = computed(
-    () => this.auth.isAreaAdmin() && !!this.schedule() && addDays(this.weekStart(), 6) >= today(),
+    () => this.auth.canManage() && !!this.schedule() && addDays(this.weekStart(), 6) >= today(),
   );
   protected readonly borrowOpen = signal(false);
   protected borrowDate = '';
@@ -419,7 +442,11 @@ export class SchedulePage implements OnInit {
   /** Candidates area by area; people who are off that day, or already covering elsewhere, can't be picked. */
   protected readonly borrowGroups = computed(() => {
     const groups = new Map<string, BorrowCandidate[]>();
-    for (const c of this.borrowCandidates()) groups.set(c.areaName, [...(groups.get(c.areaName) ?? []), c]);
+    // Universal floaters first: they're the people meant for this.
+    for (const c of this.borrowCandidates()) {
+      const key = c.universalFloater ? 'Universal floaters' : c.areaName;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
     return [...groups.entries()].map(([area, people]) => ({ area, people }));
   });
   /** The days of the week still to come. */
@@ -2179,7 +2206,7 @@ export class SchedulePage implements OnInit {
     }
     this.pdfBusy.set('download');
     try {
-      await downloadBlob(await buildSchedulePdf(s), schedulePdfName(s));
+      await downloadBlob(await buildSchedulePdf(withGuests(s)), schedulePdfName(s));
     } catch {
       this.toast.error("Couldn't create the PDF. Please try again.");
     } finally {
@@ -2207,7 +2234,7 @@ export class SchedulePage implements OnInit {
     }
     this.imageBusy.set(true);
     try {
-      await downloadBlob(await buildDayImage(s, dayIndex), dayImageName(s, dayIndex));
+      await downloadBlob(await buildDayImage(withGuests(s, dayIndex), dayIndex), dayImageName(s, dayIndex));
     } catch {
       this.toast.error("Couldn't create the image. Please try again.");
     } finally {
@@ -2223,7 +2250,7 @@ export class SchedulePage implements OnInit {
     }
     this.pdfBusy.set('share');
     try {
-      const blob = await buildSchedulePdf(s);
+      const blob = await buildSchedulePdf(withGuests(s));
       const name = schedulePdfName(s);
       const result = await sharePdf(blob, name, `${s.areaName} schedule · ${this.weekLabel()}`);
       if (result === 'unsupported') {

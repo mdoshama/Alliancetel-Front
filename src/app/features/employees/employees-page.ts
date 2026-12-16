@@ -161,6 +161,8 @@ export class EmployeesPage implements OnInit {
     subAreaId: [null as number | null],
     /** Managers and Market Managers: also acts as Operations (Work / Off on the schedule, no store). */
     operations: [false],
+    /** Employees: any area's manager can bring them in for a day (no home store). */
+    universalFloater: [false],
     primaryAtStore: [false],
     workDaysPerWeek: [6, [Validators.required, Validators.min(1), Validators.max(7), wholeNumber]],
     active: [true],
@@ -312,6 +314,7 @@ export class EmployeesPage implements OnInit {
       homeStoreId: null,
       subAreaId: this.subAreaFilter() || null,
       operations: false,
+      universalFloater: false,
       primaryAtStore: false,
       workDaysPerWeek: 6,
       active: true,
@@ -341,6 +344,7 @@ export class EmployeesPage implements OnInit {
       homeStoreId: e.homeStoreId,
       subAreaId: e.subAreaId ?? null,
       operations: !!e.operations,
+      universalFloater: !!e.universalFloater,
       primaryAtStore: e.storeRole === 'PRIMARY',
       workDaysPerWeek: e.workDaysPerWeek,
       active: e.active,
@@ -374,6 +378,17 @@ export class EmployeesPage implements OnInit {
   protected formStoreless(): boolean {
     const role = this.form.controls.role.value;
     return role === 'OPERATIONS' || role === 'TRAINER' || this.formActsAsOps();
+  }
+
+  /** A universal floater: an employee with no home store, who any area's manager can bring in. */
+  protected formUniversal(): boolean {
+    return this.form.controls.role.value === 'EMPLOYEE' && this.form.controls.universalFloater.value;
+  }
+
+  /** Other areas a manager can be given to help in: every area but their own (a Market Manager offers theirs). */
+  protected helpAreas(): Area[] {
+    const own = this.form.controls.areaId.value;
+    return this.areas().filter((a) => a.id !== own);
   }
 
   /** A Market Manager who works shifts: on one area's schedule (on top), at any of its stores. */
@@ -421,14 +436,15 @@ export class EmployeesPage implements OnInit {
       // A Market Manager has no home area or store.
       // A Market Manager acting as Operations is shown on one area's schedule.
       areaId: (market && !actsAsOps) || v.areaId == null ? null : Number(v.areaId),
-      homeStoreId: market || storeless || v.homeStoreId == null ? null : Number(v.homeStoreId),
+      homeStoreId: market || storeless || this.formUniversal() || v.homeStoreId == null ? null : Number(v.homeStoreId),
       operations: actsAsOps,
+      universalFloater: this.formUniversal(),
       // 0 = no sub area (a floater across the area).
       subAreaId:
         (market && !actsAsOps) || v.subAreaId == null || !this.subAreasIn(v.areaId).some((s) => s.id === Number(v.subAreaId))
           ? 0
           : Number(v.subAreaId),
-      primaryAtStore: !market && !storeless && v.homeStoreId != null && v.primaryAtStore,
+      primaryAtStore: !market && !storeless && !this.formUniversal() && v.homeStoreId != null && v.primaryAtStore,
       workDaysPerWeek: Number(v.workDaysPerWeek),
       birthDate: v.birthDate.trim() || null,
       // The home store is always allowed; only other stores are listed.
@@ -442,9 +458,10 @@ export class EmployeesPage implements OnInit {
     const saved: Observable<Employee | Credentials> = current
       ? this.api.updateEmployee(current.id, body)
       : this.api.createEmployee(body, this.textLink() && !!body.phone);
-    // A Market Manager's areas are saved right after.
-    const areas = this.managedPick();
-    const request = body.role !== 'MARKET_MANAGER' ? saved : saved.pipe(
+    // A Market Manager's areas, and the other areas a manager helps in, are saved right after.
+    const helps = body.role === 'MANAGER' && this.auth.isAreaAdmin();
+    const areas = this.managedPick().filter((id) => !helps || id !== body.areaId);
+    const request = body.role !== 'MARKET_MANAGER' && !helps ? saved : saved.pipe(
       switchMap((result) => {
         const id = 'temporaryPassword' in result ? result.employee.id : result.id;
         return this.api.setManagedAreas(id, areas).pipe(

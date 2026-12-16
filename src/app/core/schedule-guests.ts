@@ -1,0 +1,77 @@
+import { BorrowedShift, DayCell, EmployeeRow, Schedule } from './models';
+
+/** Someone brought in from another area, as one line of the week: the store on each day they cover, nothing else. */
+export interface GuestRow {
+  employeeId: number;
+  employeeName: string;
+  homeAreaName: string | null;
+  /** One per date of the week: the day they cover a store here, or null. */
+  days: (BorrowedShift | null)[];
+  workDays: number;
+}
+
+/** People brought in from other areas, A to Z, one line each. */
+export function guestRows(s: Pick<Schedule, 'dates' | 'borrowed'>): GuestRow[] {
+  const byPerson = new Map<number, GuestRow>();
+  for (const b of s.borrowed ?? []) {
+    const i = s.dates.indexOf(b.date);
+    if (i < 0) continue;
+    let g = byPerson.get(b.employeeId);
+    if (!g) {
+      g = { employeeId: b.employeeId, employeeName: b.employeeName, homeAreaName: b.homeAreaName, days: s.dates.map(() => null), workDays: 0 };
+      byPerson.set(b.employeeId, g);
+    }
+    g.days[i] = b;
+    g.workDays++;
+  }
+  return [...byPerson.values()].sort((a, b) => a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }));
+}
+
+/**
+ * The schedule with the people brought in from other areas added as rows of their own, for the PDF and the day image:
+ * on the days they cover a store they work there, the other days are blank. `onlyDay` keeps just the people here that
+ * day (the day image shows one day).
+ */
+export function withGuests(s: Schedule, onlyDay?: number): Schedule {
+  const guests = guestRows(s).filter((g) => onlyDay === undefined || g.days[onlyDay] !== null);
+  if (guests.length === 0) return s;
+  const rows: EmployeeRow[] = guests.map((g) => ({
+    // Negative, so a guest never collides with a person of this area.
+    employeeId: -g.employeeId,
+    employeeCode: '',
+    employeeName: g.homeAreaName ? `${g.employeeName} (${shortArea(g.homeAreaName)})` : g.employeeName,
+    role: 'EMPLOYEE',
+    homeStoreId: null,
+    homeStoreName: null,
+    storeRole: 'FLOATER',
+    expectedWorkDays: g.workDays,
+    scheduledWorkDays: g.workDays,
+    days: g.days.map((b, i): DayCell => {
+      const hours = b ? s.stores.find((st) => st.id === b.storeId)?.hours?.[i] : undefined;
+      return {
+        entryId: 0,
+        date: s.dates[i],
+        type: b ? 'WORK' : 'UNSET',
+        storeId: b?.storeId ?? null,
+        storeName: b?.storeName ?? null,
+        storeLabel: null,
+        storeColor: b?.storeColor ?? null,
+        autoAssigned: false,
+        manuallyEdited: false,
+        opensAt: hours && !hours.closed ? hours.opensAt : null,
+        closesAt: hours && !hours.closed ? hours.closesAt : null,
+        storeClosed: false,
+        request: null,
+        changedFrom: b?.addedAfterPublish ? 'Not on the schedule' : null,
+      } as DayCell;
+    }),
+  } as EmployeeRow));
+  return { ...s, rows: [...s.rows, ...rows] };
+}
+
+/** A short tag for an area, to fit beside a name: "Los Angeles" is "LA", "Oceanside" is "Oce". */
+export function shortArea(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) return words.map((w) => w[0].toUpperCase()).join('');
+  return name.trim().slice(0, 3);
+}

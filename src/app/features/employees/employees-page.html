@@ -154,9 +154,15 @@
                 } @else {
                   <span class="badge role-badge role-{{ e.role }}">{{ roleLabels[e.role] }}</span>
                   @if (e.operations) { <span class="badge role-badge role-OPERATIONS">Operations</span> }
+                  @if (e.universalFloater) { <span class="badge role-badge role-UNIVERSAL" title="Any area's manager can bring them in for a day"><i class="bi bi-globe2"></i> Universal floater</span> }
                   @if (e.role === 'MARKET_MANAGER' && e.managedAreaNames?.length) {
                     <div class="small text-muted-2 mt-1" title="Areas they manage">
                       Manages {{ e.managedAreaNames!.join(', ') }}
+                    </div>
+                  }
+                  @if (e.role === 'MANAGER' && e.managedAreaNames?.length) {
+                    <div class="small text-muted-2 mt-1" title="Other areas they help make the schedule in">
+                      Also helps in {{ e.managedAreaNames!.join(', ') }}
                     </div>
                   }
                 }
@@ -429,7 +435,7 @@
         </select>
         <div class="invalid-feedback">Managers and employees need an area.</div>
       </div>
-      @if (!formStoreless()) {
+      @if (!formStoreless() && !formUniversal()) {
       <div class="col-md-5">
         <label class="form-label" for="eStore">Home store <span class="text-muted-2 small">(optional)</span></label>
         <select id="eStore" class="form-select" formControlName="homeStoreId">
@@ -471,6 +477,31 @@
             }
           </div>
           <div class="form-text">Auto-fill uses only these stores.</div>
+        </div>
+      }
+      @if (form.controls.role.value === 'MANAGER' && auth.isAreaAdmin() && helpAreas().length) {
+        <!-- A manager can be given other areas, to help make the schedule there. -->
+        <div class="col-12">
+          <span class="form-label d-block"><i class="bi bi-people me-1 text-primary"></i>Also helps in</span>
+          <div class="d-flex flex-wrap gap-2">
+            @for (a of helpAreas(); track a.id) {
+              <label class="float-store-option" [class.selected]="managedPick().includes(a.id)">
+                <input type="checkbox" class="form-check-input me-1" [checked]="managedPick().includes(a.id)"
+                       (change)="toggleManagedArea(a.id, $any($event.target).checked)" />
+                {{ a.name }}
+              </label>
+            }
+          </div>
+          <div class="form-text">They make the schedule there like its manager.</div>
+        </div>
+      }
+      @if (form.controls.role.value === 'EMPLOYEE' && auth.isAreaAdmin()) {
+        <div class="col-12">
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="eUniversal" formControlName="universalFloater" />
+            <label class="form-check-label fw-semibold" for="eUniversal"><i class="bi bi-globe2 text-primary me-1"></i>Universal floater</label>
+          </div>
+          <div class="form-text">Any area's manager can bring them in for a day. No home store.</div>
         </div>
       }
       @if (form.controls.role.value === 'MARKET_MANAGER' && auth.isAdmin()) {

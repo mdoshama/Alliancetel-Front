@@ -162,6 +162,8 @@ export interface Employee {
   subAreaName?: string | null;
   /** A manager or Market Manager who also acts as Operations. */
   operations?: boolean;
+  /** An employee any area's manager can bring in for a day. */
+  universalFloater?: boolean;
   /** On the schedule without a store (Operations, or a manager acting as Operations): just Work or Off. */
   storeless?: boolean;
   /** Market Managers: the areas they manage besides their home area. */
@@ -416,6 +418,8 @@ export interface EmployeeRequest {
   subAreaId?: number;
   /** Managers and Market Managers: also acts as Operations (Work or Off on the schedule, no store). */
   operations?: boolean;
+  /** Employees: a universal floater (no home store); leave out to keep the current setting. */
+  universalFloater?: boolean;
 }
 
 export interface EmployeeFilter {
@@ -620,6 +624,11 @@ export interface DayCell {
   visitStoreColor?: string | null;
   /** Away that day covering a store in another area ("Hollywood · Los Angeles"); null otherwise. */
   lentTo?: string | null;
+  /**
+   * Changed after the week was first published: what the day was then ("Oceanside 10am–8pm", "Off"). Null when
+   * unchanged. Everyone sees it, so nobody misses a change made mid-week.
+   */
+  changedFrom?: string | null;
 }
 
 export type OffSource = 'REQUESTED' | 'REGULAR' | 'RESERVED' | 'EMERGENCY' | 'MANAGER';
@@ -711,6 +720,8 @@ export interface EmployeeRow {
   subAreaId?: number | null;
   /** On the schedule without a store (Operations, or a manager acting as Operations): just Work or Off. */
   storeless?: boolean;
+  /** A universal floater: can be brought to any area's stores for a day. */
+  universalFloater?: boolean;
 }
 
 export interface Schedule {
@@ -756,6 +767,8 @@ export interface BorrowedShift {
   storeId: number;
   storeName: string;
   storeColor: string | null;
+  /** Brought in after the week was published (shown as a change). */
+  addedAfterPublish?: boolean;
 }
 
 /** Someone in another area who could be brought in on a day; `day` is what their own schedule has (null = not made). */
@@ -766,6 +779,8 @@ export interface BorrowCandidate {
   homeStoreName: string | null;
   day: 'WORK' | 'OFF' | null;
   alreadyBorrowed: boolean;
+  /** A universal floater: any manager of the area can bring them in. */
+  universalFloater?: boolean;
 }
 
 export interface ScheduleVisitor {

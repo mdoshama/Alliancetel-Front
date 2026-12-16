@@ -281,6 +281,11 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
         chip(px, py, pw, ph, DAY_OFF_FILL, undefined, DAY_OFF_LINE);
         write('OFF', cx, y + h / 2, 8, AMBER_INK, true, pw - 6, 'center');
       }
+      if (cell.changedFrom) {
+        // Changed after the week was first published: a red corner mark, so it stands out in the group chat.
+        doc.setFillColor(220, 38, 38);
+        doc.triangle(px + pw - 11, py, px + pw, py, px + pw, py + 11, 'F');
+      }
     },
   });
 
@@ -320,6 +325,20 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
     key(st.name, wash(st.color), rgb(st.color));
   }
   key('Off', DAY_OFF_FILL, undefined, DAY_OFF_LINE);
+  if (s.rows.some((r) => r.days.some((c) => !!c.changedFrom))) {
+    // The red corner on a day: it was changed after the week was first published.
+    const label = 'Changed after publishing';
+    const w = doc.getTextWidth(label) + 34;
+    if (kx + w > pageWidth - margin) {
+      kx = margin;
+      ky += 18;
+    }
+    doc.setFillColor(220, 38, 38);
+    doc.triangle(kx + 5, ky - 7, kx + 16, ky - 7, kx + 16, ky + 4, 'F');
+    doc.setTextColor(...INK_SOFT);
+    doc.text(label, kx + 21, ky + 1);
+    kx += w;
+  }
 
   // ---- Section 2: schedule by store, always starting on its own page ----------------------------------------
   if (s.stores.length > 0) {
