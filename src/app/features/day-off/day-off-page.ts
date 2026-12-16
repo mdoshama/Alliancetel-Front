@@ -252,8 +252,17 @@ export class DayOffPage implements OnInit {
     const workDays = id != null && id === me?.id
       ? me?.workDaysPerWeek
       : this.formEmployees().find((e) => e.id === id)?.workDaysPerWeek;
-    return Math.max(1, Math.min(this.weeklyCap, 7 - (workDays ?? 6)));
+    const usual = 7 - (workDays ?? 6);
+    // A day every store is closed that week (a holiday) is one of their days off already.
+    const closed = (this.window()?.closedDates ?? []).filter((d) => weekStartOf(d) === this.formWeek()).length;
+    if (closed > 0) return Math.max(0, Math.min(this.weeklyCap, usual - closed));
+    return Math.max(1, Math.min(this.weeklyCap, usual));
   });
+
+  /** Every store is closed that day (a holiday): everyone is off, so there's nothing to ask for. */
+  protected closedDay(date: string): boolean {
+    return (this.window()?.closedDates ?? []).includes(date);
+  }
   /** Managers and admins, for someone else: give the day(s) off now, approved, skipping the usual checks. */
   protected readonly formOverride = signal(false);
   protected readonly canOverride = computed(
@@ -1535,6 +1544,7 @@ export class DayOffPage implements OnInit {
   }
 
   protected takenTitle(date: string): string | null {
+    if (this.closedDay(date)) return 'Stores closed: everyone is off this day, and it counts as one of the days off this week';
     const t = this.formTaken().get(date);
     if (!t) return null;
     return t.full
@@ -1552,6 +1562,10 @@ export class DayOffPage implements OnInit {
   protected dayDisabled(date: string): boolean {
     if (this.formDays().has(date) || this.formEmergencyDays().has(date)) {
       return false;
+    }
+    // A holiday: every store is closed, everyone is off already.
+    if (this.closedDay(date)) {
+      return true;
     }
     if (date < this.todayIso) {
       return true;

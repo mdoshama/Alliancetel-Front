@@ -212,6 +212,8 @@ export interface RequestWindow {
   /** Their area takes requests up to this date (opened further ahead by a manager), and who opened it. */
   openUntil?: string | null;
   openUntilBy?: string | null;
+  /** Days in the coming weeks on which every store of their area is closed (a holiday): everyone is off. */
+  closedDates?: string[];
   /** The last date someone asking for themselves can pick. */
   lastDate?: string | null;
   /** Weeks (Mondays) whose schedule is already published in their area: the day off it gives stays there. */
