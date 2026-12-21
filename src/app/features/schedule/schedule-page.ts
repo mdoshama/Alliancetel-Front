@@ -425,11 +425,7 @@ export class SchedulePage implements OnInit {
     y: number;
     active: boolean;
     timer?: ReturnType<typeof setTimeout>;
-    scroll?: ReturnType<typeof setInterval>;
     ghost?: HTMLElement;
-    /** The finger has been clear of the top / bottom edge since the drag began (only then does that edge scroll). */
-    armedUp?: boolean;
-    armedDown?: boolean;
   } | null = null;
   /** A finger is dragging a name: the tray and bars step back so the board is clear. */
   protected readonly fingerDragging = signal(false);
@@ -483,7 +479,7 @@ export class SchedulePage implements OnInit {
       // No vibration on this device.
     }
     // Near an edge, the page (or the week table) follows the finger.
-    d.scroll = setInterval(() => this.touchAutoScroll(), 40);
+    this.startAutoScroll(d.x, d.y);
   }
 
   private placeGhost(): void {
@@ -511,6 +507,10 @@ export class SchedulePage implements OnInit {
     }
     ev.preventDefault();
     this.placeGhost();
+    if (this.autoScroll) {
+      this.autoScroll.x = d.x;
+      this.autoScroll.y = d.y;
+    }
     this.dropKey.set(this.touchTarget()?.key ?? null);
   }
 
@@ -526,30 +526,6 @@ export class SchedulePage implements OnInit {
     }
     const storeId = Number(el.dataset['store']);
     return this.canDropOnStoreCell(storeId, day) ? { key: 'ss' + storeId + '-' + day, kind: 'store', storeId, day } : null;
-  }
-
-  private touchAutoScroll(): void {
-    const d = this.touchDrag;
-    if (!d?.active) return;
-    const edge = 70;
-    const step = 14;
-    // A drag that starts at an edge (the tray is at the bottom) doesn't scroll until the finger has left that edge.
-    const top = d.y < edge + 60;
-    const bottom = d.y > window.innerHeight - edge;
-    if (!top) d.armedUp = true;
-    if (!bottom) d.armedDown = true;
-    if (top && d.armedUp) window.scrollBy(0, -step);
-    else if (bottom && d.armedDown) window.scrollBy(0, step);
-    const table = document.querySelector<HTMLElement>('.store-board')?.closest<HTMLElement>('.table-responsive');
-    if (table) {
-      const r = table.getBoundingClientRect();
-      if (d.y > r.top && d.y < r.bottom) {
-        const first = table.querySelector('th:first-child')?.getBoundingClientRect().width ?? 0;
-        if (d.x < r.left + first + 28) table.scrollLeft -= step;
-        else if (d.x > r.right - 36) table.scrollLeft += step;
-      }
-    }
-    this.dropKey.set(this.touchTarget()?.key ?? null);
   }
 
   private touchEnd(ev: TouchEvent): void {
@@ -571,7 +547,7 @@ export class SchedulePage implements OnInit {
     document.removeEventListener('touchcancel', this.onTouchEnd);
     if (!d) return;
     clearTimeout(d.timer);
-    clearInterval(d.scroll);
+    this.stopAutoScroll();
     d.ghost?.remove();
     this.touchDrag = null;
     this.fingerDragging.set(false);
@@ -1450,8 +1426,11 @@ export class SchedulePage implements OnInit {
   );
 
   ngOnInit(): void {
-    // A finger drag in progress is put away when the page goes.
-    this.destroyRef.onDestroy(() => this.endTouch());
+    // A drag in progress is put away when the page goes.
+    this.destroyRef.onDestroy(() => {
+      this.endTouch();
+      this.stopAutoScroll();
+    });
     this.live.on(['schedule', 'dayoff', 'people'], this.destroyRef, (change) => {
       if (this.busy()) {
         this.pendingRemote.set(change);
@@ -3073,33 +3052,95 @@ export class SchedulePage implements OnInit {
     }
   }
 
-  /**
-   * While a name is being dragged, the page follows the pointer: near the top or bottom edge it scrolls up or down,
-   * and near the sides of the week table it scrolls the table, so a far-away day can be reached in one drag.
-   */
+  // ---------- The page follows a drag ----------
+  // While a name is dragged (with the mouse or a finger) and the pointer is near the top or bottom of the screen, the
+  // page keeps scrolling by itself, faster the closer the pointer is to the edge, whether the pointer moves or not.
+  // Near the sides of the week table, the table scrolls sideways. So a name picked up at the top (the Team list)
+  // reaches a store far down the page in one drag.
+
+  private autoScroll: {
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setInterval>;
+    /** The pointer has been clear of that edge since the drag began (a drag that starts at an edge doesn't scroll at once). */
+    armedUp: boolean;
+    armedDown: boolean;
+    /** When the last step ran: the speed is per second, however often the browser lets the steps run during a drag. */
+    last: number;
+  } | null = null;
+
+  private startAutoScroll(x: number, y: number): void {
+    this.stopAutoScroll();
+    this.autoScroll = {
+      x, y, armedUp: false, armedDown: false, last: performance.now(),
+      timer: setInterval(() => this.autoScrollStep(), 16),
+    };
+  }
+
+  private stopAutoScroll(): void {
+    if (this.autoScroll) clearInterval(this.autoScroll.timer);
+    this.autoScroll = null;
+  }
+
+  private autoScrollStep(): void {
+    const a = this.autoScroll;
+    if (!a) return;
+    if (!this.drag() && !this.teamDrag()) {
+      this.stopAutoScroll();
+      return;
+    }
+    const now = performance.now();
+    const dt = Math.min(0.25, (now - a.last) / 1000);
+    a.last = now;
+    const h = window.innerHeight;
+    // The bar at the top of the app covers the first part of the screen: the top zone starts below it.
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+    const zone = Math.min(150, h * 0.22);
+    const topEdge = Math.max(0, bar) + zone;
+    const bottomEdge = h - zone;
+    // From 350 px a second at the start of the zone up to 2,200 at the very edge.
+    const speed = (depth: number) => (350 + 1850 * Math.min(1, Math.max(0, depth / zone))) * dt;
+    const inTop = a.y < topEdge;
+    const inBottom = a.y > bottomEdge;
+    if (!inTop) a.armedUp = true;
+    if (!inBottom) a.armedDown = true;
+    if (inTop && a.armedUp) window.scrollBy(0, -speed(topEdge - a.y));
+    else if (inBottom && a.armedDown) window.scrollBy(0, speed(a.y - bottomEdge));
+
+    const table = document.querySelector<HTMLElement>('.store-board, .schedule-grid')?.closest<HTMLElement>('.table-responsive');
+    if (table) {
+      const r = table.getBoundingClientRect();
+      if (a.y > r.top && a.y < r.bottom) {
+        // The first column stays in place, so the left edge starts after it.
+        const first = table.querySelector('th:first-child')?.getBoundingClientRect().width ?? 0;
+        const side = Math.min(70, r.width * 0.12);
+        if (a.x < r.left + first + side) table.scrollLeft -= 700 * dt;
+        else if (a.x > r.right - side) table.scrollLeft += 700 * dt;
+      }
+    }
+    // The box under a finger changes as the page moves.
+    if (this.touchDrag?.active) this.dropKey.set(this.touchTarget()?.key ?? null);
+  }
+
+  /** The mouse while it drags a name: where it is, for the scrolling above (starts with the first move). */
   @HostListener('document:dragover', ['$event'])
   protected onDragNearEdge(event: DragEvent): void {
     if (!this.drag() && !this.teamDrag()) {
       return;
     }
-    const edge = 90;
-    const step = 24;
-    if (event.clientY < edge) {
-      window.scrollBy(0, -step);
-    } else if (event.clientY > window.innerHeight - edge) {
-      window.scrollBy(0, step);
+    if (!this.autoScroll) {
+      this.startAutoScroll(event.clientX, event.clientY);
+    } else {
+      this.autoScroll.x = event.clientX;
+      this.autoScroll.y = event.clientY;
     }
-    const table = event.target instanceof Element ? event.target.closest('.table-responsive') : null;
-    if (table) {
-      const r = table.getBoundingClientRect();
-      // The first column stays in place, so the left edge starts after it.
-      const first = table.querySelector('th:first-child')?.getBoundingClientRect().width ?? 0;
-      if (event.clientX < r.left + first + 60) {
-        table.scrollLeft -= step;
-      } else if (event.clientX > r.right - edge) {
-        table.scrollLeft += step;
-      }
-    }
+  }
+
+  /** The drag ended anywhere (dropped, let go outside, Escape): the scrolling stops. */
+  @HostListener('document:dragend')
+  @HostListener('document:drop')
+  protected onAnyDragEnd(): void {
+    this.stopAutoScroll();
   }
 
   /** Names can be dragged (or tapped, then a day tapped) from the lists on every tab, while the week can be changed. */
