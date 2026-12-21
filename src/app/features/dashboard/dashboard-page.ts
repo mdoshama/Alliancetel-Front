@@ -8,6 +8,7 @@ import { LiveService } from '../../core/live.service';
 import { weekDayOffLabel } from '../../core/week-days-off';
 import { addDays, formatDay, formatWeekRange, today, weekStartOf } from '../../core/date-utils';
 import { minOn } from '../../core/store-hours';
+import { EmergencyRequest } from '../day-off/emergency-request';
 import {
   Area,
   DayOffRequest,
@@ -45,7 +46,7 @@ interface AreaWeek {
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [RouterLink],
+  imports: [RouterLink, EmergencyRequest],
   templateUrl: './dashboard-page.html',
 })
 export class DashboardPage implements OnInit {

@@ -7056,8 +7056,19 @@ app-day-off-page {
     border-color: #fdba74;
   }
 
+  /* A holiday: every store is closed, so the day is off for everyone. */
+  &.is-closed {
+    color: var(--at-primary-dark, #0062c4);
+    background: rgba(var(--at-primary-rgb, 0, 113, 227), 0.08);
+    border-color: rgba(var(--at-primary-rgb, 0, 113, 227), 0.3);
+
+    .dp-state {
+      color: var(--at-primary, #0071e3);
+    }
+  }
+
   &.is-past,
-  &:disabled:not(.is-mine):not(.is-regular):not(.is-waiting):not(.is-full):not(.is-locked) {
+  &:disabled:not(.is-mine):not(.is-regular):not(.is-waiting):not(.is-full):not(.is-locked):not(.is-changed):not(.is-closed):not(.is-dropped):not(.is-picked) {
     color: #cbd5e1;
     background: #fafbfc;
     border-color: #f1f5f9;
@@ -7136,6 +7147,7 @@ app-day-off-page {
   &.is-mine { background: var(--dp-mine); }
   &.is-regular { background: var(--dp-regular-bg); border: 2px solid #c4b5fd; }
   &.is-full { background: #e2e8f0; }
+  &.is-closed { background: rgba(var(--at-primary-rgb, 0, 113, 227), 0.08); border: 2px solid rgba(var(--at-primary-rgb, 0, 113, 227), 0.3); }
 }
 
 /* ---------- Week chips ---------- */
@@ -10254,4 +10266,412 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
     font-weight: 500;
     white-space: nowrap;
   }
+}
+
+
+/* =============================================================================================
+   Weekly schedule: requested / not requested strip (every tab), and who can work at each store
+   ============================================================================================= */
+.rq-strip {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--at-hairline);
+  border-radius: var(--at-radius);
+  background: #fff;
+  box-shadow: var(--at-shadow);
+
+  .is-yes { --rq: var(--at-green); }
+  .is-regular { --rq: #5e5ce6; }
+  .is-no { --rq: var(--at-red); }
+  .is-denied { --rq: var(--at-orange); }
+  .is-full { --rq: var(--at-muted); }
+}
+
+.rq-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+}
+
+.rq-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  color: var(--rq);
+
+  .bi {
+    align-self: center;
+    font-size: 1rem;
+  }
+}
+
+.rq-num {
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rq-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--at-label);
+}
+
+.rq-toggle {
+  margin-left: auto;
+  padding: 0.3rem 0.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--at-fill-2);
+  color: var(--at-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+
+  &:hover {
+    background: var(--at-fill);
+  }
+}
+
+.rq-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-top: 0.75rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--at-fill-2);
+
+  span {
+    flex: 1 1 0;
+    background: var(--rq);
+  }
+}
+
+.rq-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.rq-group {
+  padding: 0.6rem 0.7rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rq) 6%, #fff);
+}
+
+.rq-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+  color: var(--rq);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 8.5rem;
+  overflow-y: auto;
+}
+
+.rq-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--at-hairline);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--at-label);
+  white-space: nowrap;
+}
+
+.rq-days {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--rq);
+}
+
+@media (max-width: 575.98px) {
+  .rq-strip {
+    padding: 0.75rem 0.85rem;
+  }
+
+  .rq-top {
+    gap: 0.35rem 1rem;
+  }
+
+  .rq-num {
+    font-size: 1.4rem;
+  }
+
+  .rq-toggle {
+    margin-left: 0;
+  }
+}
+
+/* By store: who is open to work at the store, under its name. */
+.sb-team-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.sb-team {
+  display: grid;
+  gap: 0.22rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-team-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.4rem;
+  border-radius: 8px;
+  background: var(--at-fill-2);
+  color: var(--at-label);
+  font-size: 0.78rem;
+  font-weight: 600;
+
+  .sb-team-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sb-team-count {
+    margin-left: auto;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--at-green);
+  }
+
+  /* Fewer days than they work a week: still free to be placed. */
+  &.is-short .sb-team-count {
+    color: var(--at-orange);
+  }
+
+  &.is-over .sb-team-count {
+    color: var(--at-red);
+  }
+
+  &.is-dim {
+    opacity: 0.35;
+  }
+}
+
+
+/* =============================================================================================
+   Weekly schedule: easier drag and drop (bigger names to grab, bigger and clearer places to drop)
+   ============================================================================================= */
+.store-board tr:not(.sb-working-row) > .sb-cell {
+  /* An empty day is still a comfortable place to drop a name. */
+  height: 4.5rem;
+}
+
+.store-board .sb-cell {
+
+  &.drop-ok {
+    background-color: rgba(var(--at-primary-rgb), 0.07);
+    box-shadow: inset 0 0 0 2px rgba(var(--at-primary-rgb), 0.45);
+  }
+
+  &.drop-hover {
+    background-color: rgba(var(--at-primary-rgb), 0.2);
+    box-shadow: inset 0 0 0 3px var(--at-primary);
+  }
+}
+
+.sb-person {
+  min-height: 2.1rem;
+  margin-bottom: 0.3rem;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.78rem;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &:not(:disabled):active {
+    cursor: grabbing;
+  }
+
+  &.drag-source {
+    opacity: 0.35;
+    outline: 2px dashed rgba(var(--at-primary-rgb), 0.6);
+    outline-offset: 1px;
+  }
+
+  &.drop-hover {
+    box-shadow: 0 0 0 3px var(--at-primary);
+    background: rgba(var(--at-primary-rgb), 0.14);
+  }
+}
+
+.schedule-grid td.drop-ok {
+  box-shadow: inset 0 0 0 2px rgba(var(--at-primary-rgb), 0.45);
+}
+
+.schedule-grid td.drop-hover {
+  background-color: rgba(var(--at-primary-rgb), 0.2) !important;
+  box-shadow: inset 0 0 0 3px var(--at-primary);
+}
+
+/* Names under a store can be dragged onto a day (drafts), or tapped and then a day tapped. */
+.sb-team-row.is-draggable {
+  min-height: 2rem;
+  padding: 0.3rem 0.4rem;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+
+  &:hover {
+    box-shadow: 0 0 0 1.5px rgba(var(--at-primary-rgb), 0.45);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:hover {
+    background: var(--at-fill);
+  }
+
+  &.is-picked {
+    background: var(--at-primary);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(var(--at-primary-rgb), 0.3);
+
+    .sb-team-count {
+      color: rgba(255, 255, 255, 0.9);
+    }
+  }
+}
+
+
+/* =============================================================================================
+   Weekly schedule: changes made after the week was published, spelled out and marked in red
+   ============================================================================================= */
+.changed-panel {
+  border: 1.5px solid rgba(var(--at-red-rgb), 0.45);
+  border-radius: var(--at-radius);
+  background: rgba(var(--at-red-rgb), 0.05);
+  overflow: hidden;
+
+  .changed-banner {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: rgba(var(--at-red-rgb), 0.08);
+    color: inherit;
+    text-align: left;
+  }
+}
+
+.changed-list {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 13rem;
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.changed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--at-hairline);
+  font-size: 0.85rem;
+
+  &.is-mine {
+    box-shadow: inset 0 0 0 2px var(--at-red);
+  }
+}
+
+.changed-day {
+  min-width: 3.6rem;
+  font-weight: 800;
+  color: var(--at-red);
+}
+
+.changed-who {
+  font-weight: 700;
+}
+
+.changed-what {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.changed-was {
+  color: var(--at-muted);
+  text-decoration: line-through;
+}
+
+.changed-now {
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--at-red);
+  color: #fff;
+  font-weight: 700;
+}
+
+.my-day-was {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 0.62rem;
+  text-decoration: line-through;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-day.is-changed {
+  background: rgba(var(--at-red-rgb), 0.06);
+}
+
+.sb-person.was-changed {
+  border-color: var(--at-red);
+  box-shadow: 0 0 0 1.5px var(--at-red);
+  background: rgba(var(--at-red-rgb), 0.06);
+}
+
+/* By store: every day box starts at the top, and nothing on the board gets text-selected while dragging. */
+.store-board tbody td.sb-cell,
+.store-board tbody td.sb-store {
+  vertical-align: top;
+}
+
+.store-board {
+  user-select: none;
+  -webkit-user-select: none;
 }

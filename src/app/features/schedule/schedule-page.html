@@ -19,17 +19,21 @@
   <div>
     <span class="form-label small text-muted-2 mb-1 d-block">Week</span>
     <div class="week-nav">
-      <button type="button" class="btn btn-light border" (click)="shiftWeek(-1)" aria-label="Previous week">
+      <button type="button" class="btn btn-light border" (click)="shiftWeek(-1)" aria-label="Previous week"
+              [disabled]="twoWeeksOnly() && isThisWeek()">
         <i class="bi bi-chevron-left"></i>
       </button>
       <span class="week-label">{{ weekLabel() }}</span>
-      <button type="button" class="btn btn-light border" (click)="shiftWeek(1)" aria-label="Next week">
+      <button type="button" class="btn btn-light border" (click)="shiftWeek(1)" aria-label="Next week"
+              [disabled]="twoWeeksOnly() && isNextWeek()">
         <i class="bi bi-chevron-right"></i>
       </button>
       <button type="button" class="btn btn-light border ms-1" [class.active]="isThisWeek()" (click)="goToThisWeek()">This week</button>
       <button type="button" class="btn btn-light border ms-1" [class.active]="isNextWeek()" (click)="goToNextWeek()">Next week</button>
-      <input type="date" class="form-control ms-1" style="width: 150px" aria-label="Jump to date"
-             [ngModel]="weekStart()" (ngModelChange)="jumpTo($event)" />
+      @if (!twoWeeksOnly()) {
+        <input type="date" class="form-control ms-1" style="width: 150px" aria-label="Jump to date"
+               [ngModel]="weekStart()" (ngModelChange)="jumpTo($event)" />
+      }
     </div>
   </div>
   <div class="live-status" [class.is-live]="live.status() === 'live'" role="status" aria-live="polite">
@@ -158,6 +162,49 @@
   </div>
 }
 
+@if (auth.canManage() && requestGroups().length) {
+  <!-- Who asked for their days off and who didn't: the same on every tab. -->
+  <section class="rq-strip" aria-label="Day-off requests this week">
+    <div class="rq-top">
+      @for (g of requestGroups(); track g.key) {
+        <div class="rq-stat is-{{ g.key }}">
+          <i class="bi {{ g.icon }}"></i>
+          <span class="rq-num">{{ g.people.length }}</span>
+          <span class="rq-label">{{ g.title }}</span>
+        </div>
+      }
+      <button type="button" class="rq-toggle" (click)="toggleRequestNames()" [attr.aria-expanded]="requestNamesOpen()">
+        {{ requestNamesOpen() ? 'Hide names' : 'Show names' }}
+        <i class="bi" [class.bi-chevron-up]="requestNamesOpen()" [class.bi-chevron-down]="!requestNamesOpen()"></i>
+      </button>
+    </div>
+    <div class="rq-bar" aria-hidden="true">
+      @for (g of requestGroups(); track g.key) {
+        @if (g.people.length) { <span class="is-{{ g.key }}" [style.flex-grow]="g.people.length"></span> }
+      }
+    </div>
+    @if (requestNamesOpen()) {
+      <div class="rq-groups">
+        @for (g of requestGroups(); track g.key) {
+          @if (g.people.length) {
+            <div class="rq-group is-{{ g.key }}">
+              <div class="rq-group-title"><i class="bi {{ g.icon }}"></i>{{ g.title }} · {{ g.people.length }}</div>
+              <div class="rq-chips">
+                @for (p of g.people; track p.employeeId) {
+                  <span class="rq-chip" [attr.title]="p.name + (p.homeStoreName ? ' · ' + p.homeStoreName : '')">
+                    <span class="rq-name">{{ shortName(p.name) }}</span>
+                    @if (g.key !== 'no' && g.key !== 'full' && p.dates.length) { <span class="rq-days">{{ dayLabels(p.dates) }}</span> }
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
+    }
+  </section>
+}
+
 @if (pastWeek(); as pw) {
   @if (pw.passed) {
     @let req = pw.request;
@@ -225,18 +272,6 @@
                 <span class="glance-chip is-open"><i class="bi bi-unlock"></i> Requests open</span>
               } @else {
                 <span class="glance-chip is-ready"><i class="bi bi-check2-circle"></i> Ready to generate</span>
-              }
-            </div>
-            <div class="glance-progress" role="progressbar" [attr.aria-valuenow]="rs.sent" aria-valuemin="0" [attr.aria-valuemax]="rs.total"
-                 [attr.aria-label]="rs.sent + ' of ' + rs.total + ' picked their days'">
-              <span [style.width.%]="rs.total ? (rs.sent * 100) / rs.total : 0"></span>
-            </div>
-            <div class="glance-sub">
-              <strong>{{ rs.sent }} of {{ rs.total }}</strong> picked their days.
-              @if (schedule()) {
-                
-              } @else if (rs.reserved.length > 0 || rs.missing.length > 0) {
-                
               }
             </div>
           </div>
@@ -546,7 +581,10 @@
             } @else {
               <span class="my-day-store">Off</span>
             }
-            @if (cell.changedFrom) { <span class="my-day-changed" [attr.title]="'Was ' + cell.changedFrom"><i class="bi bi-arrow-repeat"></i> Changed</span> }
+            @if (cell.changedFrom) {
+              <span class="my-day-changed" [attr.title]="'Was ' + cell.changedFrom"><i class="bi bi-arrow-repeat"></i> Changed</span>
+              <span class="my-day-was">was {{ cell.changedFrom }}</span>
+            }
             @if (cell.lentTo) { <span class="my-day-changed is-lent" [attr.title]="'Covering ' + cell.lentTo"><i class="bi bi-box-arrow-up-right"></i> {{ cell.lentTo }}</span> }
           </div>
         }
@@ -807,11 +845,28 @@
   }
   @if (changedCount() > 0) {
     <!-- Changed after the week was first published: everyone sees this, and each changed day is marked below. -->
-    <div class="changed-banner mb-3" role="status">
-      <span class="changed-banner-icon"><i class="bi bi-arrow-repeat"></i></span>
-      <span><strong>{{ changedCount() }} {{ changedCount() === 1 ? 'change' : 'changes' }}</strong> since this week was published</span>
-      <span class="changed-flag ms-auto"><i class="bi bi-arrow-repeat"></i>Changed</span>
-    </div>
+    <section class="changed-panel mb-3" role="status" aria-label="Changes since this week was published">
+      <button type="button" class="changed-banner" (click)="changesOpen.set(!changesOpen())" [attr.aria-expanded]="changesOpen()">
+        <span class="changed-banner-icon"><i class="bi bi-arrow-repeat"></i></span>
+        <span><strong>{{ changedCount() }} {{ changedCount() === 1 ? 'change' : 'changes' }}</strong> since this week was published</span>
+        <span class="changed-flag ms-auto"><i class="bi bi-arrow-repeat"></i>Changed</span>
+        <i class="bi" [class.bi-chevron-up]="changesOpen()" [class.bi-chevron-down]="!changesOpen()"></i>
+      </button>
+      @if (changesOpen()) {
+        <ul class="changed-list">
+          @for (c of changes(); track c.key) {
+            <li class="changed-row" [class.is-mine]="c.mine">
+              <span class="changed-day">{{ format(c.date, { weekday: 'short' }) }} {{ format(c.date, { day: 'numeric' }) }}</span>
+              <span class="changed-who">{{ c.mine ? 'You' : c.name }}</span>
+              <span class="changed-what">
+                @if (c.was) { <span class="changed-was">{{ c.was }}</span><i class="bi bi-arrow-right"></i> }
+                <span class="changed-now">{{ c.now }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
   }
   @if (s.borrowed?.length || canBorrow()) {
     <!-- People brought in from other areas for a day (rare: a store is short). They count at that store. -->
@@ -950,12 +1005,12 @@
       }
     </div>
     @if (auth.canOversee() && view() === 'stores') {
-      @if (isHandDraft() && canEdit()) {
+      @if (teamDraggable()) {
         <!-- Team: drag a name onto a store's day (or the store's name for the whole week, or Off). Drag a placed name
              back here to remove it. Phones: tap a name, then a day. -->
         <div class="team-strip" aria-label="Team"
              [class.is-drop]="canDropOnBlank()" [class.drop-hover]="dropKey() === 'team'"
-             (dragover)="onDragOver($event, 'team', canDropOnBlank())" (dragleave)="onDragLeave('team')"
+             (dragover)="onDragOver($event, 'team', canDropOnBlank())" (dragleave)="onDragLeave('team', $event)"
              (drop)="onDropOnBlank($event)">
           <div class="team-head">
             <span class="team-strip-label">
@@ -1019,6 +1074,31 @@
                       <div class="fw-semibold"><span class="store-dot me-1" [style.--store-color]="st.color"></span>{{ st.name }}</div>
                       <div class="small text-muted-2">{{ st.min > 0 ? 'Needs ' + st.min + ' a day' : 'No minimum' }}</div>
                       @if (st.exceptions) { <div class="small text-muted-2">{{ st.exceptions }}</div> }
+                      @if (st.team.length) {
+                        <!-- Who is open to work here, with their days this week (working / days they work). -->
+                        <button type="button" class="sb-team-toggle" (click)="$event.stopPropagation(); toggleStoreTeams()"
+                                [attr.aria-expanded]="storeTeamsOpen()" title="Who can work at this store">
+                          <i class="bi bi-people-fill"></i>Can work here · {{ st.team.length }}
+                          <i class="bi" [class.bi-chevron-up]="storeTeamsOpen()" [class.bi-chevron-down]="!storeTeamsOpen()"></i>
+                        </button>
+                        @if (storeTeamsOpen()) {
+                          <ul class="sb-team">
+                            @for (m of st.team; track m.row.employeeId) {
+                              <li class="sb-team-row" [class.is-short]="m.working < m.row.expectedWorkDays"
+                                  [class.is-over]="m.working > m.row.expectedWorkDays" [class.is-dim]="isSearchMiss(m.row)"
+                                  [class.is-draggable]="teamDraggable()" [class.is-picked]="teamPick()?.employeeId === m.row.employeeId"
+                                  [attr.draggable]="teamDraggable() ? 'true' : null"
+                                  (dragstart)="teamDraggable() && onTeamDragStart($event, m.row)" (dragend)="onTeamDragEnd()"
+                                  (click)="$event.stopPropagation(); teamDraggable() && pickFromTeam(m.row)"
+                                  [attr.title]="m.row.employeeName + ' · working ' + m.working + ' of ' + m.row.expectedWorkDays + ' days · ' + m.here + ' here'">
+                                <span class="tc-role role-{{ m.role }}">{{ m.role[0] }}</span>
+                                <span class="sb-team-name">{{ shortName(m.row.employeeName) }}</span>
+                                <span class="sb-team-count">{{ m.working }}/{{ m.row.expectedWorkDays }}</span>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      }
                     </div>
                     <!-- Phones: the store's name in its color, in a narrow column so the week gets the room. -->
                     <div class="sb-compact" [style.--store-color]="st.color" [attr.title]="st.name">
@@ -1039,7 +1119,7 @@
                       [class.drop-hover]="dropKey() === 'ss' + st.storeId + '-' + i"
                       [class.drag-other-day]="drag() !== null && !canDropOnStoreCell(st.storeId, i)"
                       (dragover)="onDragOver($event, 'ss' + st.storeId + '-' + i, canDropOnStoreCell(st.storeId, i))"
-                      (dragleave)="onDragLeave('ss' + st.storeId + '-' + i)"
+                      (dragleave)="onDragLeave('ss' + st.storeId + '-' + i, $event)"
                       (drop)="onDropOnStoreCell($event, st.storeId, i)"
                       [class.is-target]="!!teamPick() && st.storeId !== null" (click)="tapCell(i, st.storeId)">
                     @if (st.storeId !== null) {
@@ -1088,7 +1168,7 @@
                     [class.drop-ok]="canDropOnOff(i)"
                     [class.drop-hover]="dropKey() === 'so' + i"
                     (dragover)="onDragOver($event, 'so' + i, canDropOnOff(i))"
-                    (dragleave)="onDragLeave('so' + i)"
+                    (dragleave)="onDragLeave('so' + i, $event)"
                     (drop)="onDropOnOff($event, i)"
                     [class.is-target]="!!teamPick()" (click)="tapCell(i, null, true)">
                   @for (p of list; track p.row.employeeId) {
@@ -1121,6 +1201,7 @@
                 [class.is-blank]="p.cell.type === 'UNSET'" [class.is-dim]="isSearchMiss(p.row)"
                 [class.is-manager]="(p.row.role === 'MANAGER' || p.row.role === 'MARKET_MANAGER')" [class.is-trainee]="!!p.row.trainee"
                 [class.is-requested]="p.cell.type === 'REQUESTED_OFF'" [class.is-auto]="p.cell.autoAssigned"
+                [class.was-changed]="!!p.cell.changedFrom"
                 [class.drag-source]="isDragSource(p.row, p.dayIndex)"
                 [class.drop-hover]="dropKey() === 'sp' + p.row.employeeId + '-' + p.dayIndex"
                 [class.drop-ok]="canDropOnPerson(p.row, p.dayIndex)"
@@ -1264,7 +1345,7 @@
                       [class.drop-ok]="canDropOnPerson(row, i)"
                       [class.drop-hover]="dropKey() === 'p' + row.employeeId + '-' + i"
                       (dragover)="onDragOver($event, 'p' + row.employeeId + '-' + i, canDropOnPerson(row, i))"
-                      (dragleave)="onDragLeave('p' + row.employeeId + '-' + i)"
+                      (dragleave)="onDragLeave('p' + row.employeeId + '-' + i, $event)"
                       (drop)="onDropOnPerson($event, row, i)">
                     <button type="button" class="day-chip type-{{ cell.type }}" [class.editable]="canEdit() || canPropose()"
                             [class.is-proposed]="!!proposedFor(row, cell)" [class.is-changed]="!!cell.changedFrom"
@@ -1406,7 +1487,7 @@
                           [class.drop-ok]="canDropOnStore(c.storeId, i)"
                           [class.drop-hover]="dropKey() === 's' + c.storeId + '-' + i"
                           (dragover)="onDragOver($event, 's' + c.storeId + '-' + i, canDropOnStore(c.storeId, i))"
-                          (dragleave)="onDragLeave('s' + c.storeId + '-' + i)"
+                          (dragleave)="onDragLeave('s' + c.storeId + '-' + i, $event)"
                           (drop)="onDropOnStore($event, c.storeId, i)">
                         {{ n }}@if (minOn(c, i) > 0) {<span class="min-of">/{{ minOn(c, i) }}</span>}
                         @if (c.storeId && c.dailyHours[i]) { <span class="day-hours">{{ hoursLabel(c.dailyHours[i]) }}</span> }
@@ -1885,3 +1966,8 @@
     </button>
   </ng-container>
 </app-modal>
+
+<!-- Employees: the only way to an emergency day off, kept quiet on purpose. -->
+@if (auth.selfService() && auth.user()?.worksShifts !== false) {
+  <app-emergency-request />
+}

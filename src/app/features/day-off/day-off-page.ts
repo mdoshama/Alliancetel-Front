@@ -14,7 +14,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { Pagination } from '../../shared/pagination';
-import { RULES, clean, formatPhone } from '../../core/validation';
+import { RULES, formatPhone } from '../../core/validation';
 import { matchesSearch, savePageSize, savedPageSize } from '../../core/paging';
 
 /** Weeks after the current one that people asking for themselves can reach (the server checks the same). */
@@ -119,20 +119,6 @@ export class DayOffPage implements OnInit {
   });
   protected readonly formWeek = signal(addDays(weekStartOf(today()), 7));
   protected readonly formDays = signal<Set<string>>(new Set());
-  /** Why it's an emergency (required for emergencies; normal days off need no reason). */
-  protected formReason = '';
-
-  /** Message when the reason has characters the server won't accept. */
-  protected reasonError(): string {
-    return RULES.safeText.re.test(this.formReason) ? '' : `Reason: ${RULES.safeText.msg}`;
-  }
-
-  /** An emergency is part of this request but no reason was given yet. */
-  protected reasonMissing(): boolean {
-    return this.emergencyMode() && !(this.formOverride() && this.canOverride()) && !clean(this.formReason);
-  }
-  /** Urgent request: lifts the one-per-store and weekly limits (still needs approval). */
-  protected readonly formEmergency = signal(false);
   /** The weekly request window (people asking for themselves pick from the open week only). */
   protected readonly window = signal<RequestWindow | null>(null);
 
@@ -152,7 +138,7 @@ export class DayOffPage implements OnInit {
 
   /** The week window applies to this request. */
   protected readonly windowApplies = computed(
-    () => this.selfService() && !!this.window()?.enabled && !this.formEmergency(),
+    () => this.selfService() && !!this.window()?.enabled,
   );
   /** Days in the chosen week a colleague at the same store already has off, by date → first name. */
   protected readonly formTaken = signal<Map<string, TakenDay>>(new Map());
@@ -196,55 +182,8 @@ export class DayOffPage implements OnInit {
   }
 
   /**
-   * No day left in the week that a normal request could get: closed for requests, the weekly limit used, or every
-   * remaining day taken, full or already theirs. Only then can someone asking for themselves send an emergency.
-   */
-  protected readonly weekFull = computed(() => {
-    if (!this.formWeekLoaded()) return false;
-    const w = this.window();
-    const mine = this.formMine();
-    const normal = mine.filter((r) => !r.emergency && !r.reserved && r.status !== 'REJECTED').length;
-    if (normal >= this.maxDaysPerWeek()) return true;
-    return !this.formWeekDates().some(
-      (d) => d >= this.todayIso && (!w?.enabled || this.isOpenDay(d)) && !this.takenBy(d)
-        && !mine.some((r) => r.date === d && r.status !== 'REJECTED'),
-    );
-  });
-
-  /** The emergency switch: always for managers entering it for someone else; for oneself only when the week is full. */
-  protected readonly emergencyAvailable = computed(() => !this.selfService() || this.weekFull());
-  protected readonly formMaxDays = computed(() =>
-    this.formEmergency() || (this.formOverride() && this.canOverride()) ? 7 : this.normalLeft(),
-  );
-
-  /** Extra days picked past the weekly limit, sent as an emergency request (after the normal days). */
-  protected readonly formEmergencyDays = signal<Set<string>>(new Set());
-
-  /** Normal days off they already have this week (asked for, not reserved or emergency). */
-  protected readonly existingNormal = computed(
-    () => this.formMine().filter((r) => !r.emergency && !r.reserved && r.status !== 'REJECTED').length,
-  );
-
-  /** Normal days still left to pick this week. */
-  protected readonly normalLeft = computed(() => Math.max(0, this.maxDaysPerWeek() - this.existingNormal()));
-
-  /** Any part of this request is an emergency: the form turns red. */
-  protected readonly emergencyMode = computed(() => this.formEmergency() || this.formEmergencyDays().size > 0);
-
-  /**
-   * Days picked that count toward the weekly limit. Their regular day off doesn't: it's already theirs, and picking
-   * another day swaps it (the regular day becomes a work day that week).
-   */
-  protected readonly normalPicks = computed(() => [...this.formDays()].filter((d) => !this.isMyRegular(d)).length);
-
-  /** The weekly limit is used up: picking another day asks whether to send it as an emergency request. */
-  protected readonly overflowsToEmergency = computed(
-    () => !this.formEmergency() && !(this.formOverride() && this.canOverride()) && this.normalPicks() >= this.formMaxDays(),
-  );
-
-  /**
    * Days off a normal request can get in one week: their usual days off (1 for a 6-day worker, 2 for a 5-day
-   * worker). More than that needs an emergency request. The server checks the same.
+   * worker). The server checks the same.
    */
   protected readonly maxDaysPerWeek = computed(() => {
     const id = this.formEmployeeId();
@@ -263,13 +202,15 @@ export class DayOffPage implements OnInit {
   protected closedDay(date: string): boolean {
     return (this.window()?.closedDates ?? []).includes(date);
   }
+  /** The week shown has such a day (for the colour key). */
+  protected readonly formWeekHasClosed = computed(() => this.formWeekDates().some((d) => this.closedDay(d)));
   /** Managers and admins, for someone else: give the day(s) off now, approved, skipping the usual checks. */
   protected readonly formOverride = signal(false);
   protected readonly canOverride = computed(
     () => !this.auth.selfService() && this.formEmployeeId() != null && this.formEmployeeId() !== this.auth.user()?.id,
   );
 
-  // ---------- One row per day: tap to pick, swap, cancel or ask for an emergency ----------
+  // ---------- One row per day: tap to pick, swap or cancel ----------
 
   /**
    * The simple picker is used for everyone (yourself, or a manager entering it for someone on the team), except when
@@ -291,8 +232,8 @@ export class DayOffPage implements OnInit {
   protected readonly pickerRegular = computed(() => this.pickerPerson().regular);
 
   /**
-   * A week whose schedule is made, for someone asking for themselves: only an emergency. (A manager entering it for
-   * someone there gives it straight away.)
+   * A week whose schedule is made, for someone asking for themselves: nothing to pick, the manager decides there.
+   * (A manager entering it for someone there gives it straight away.)
    */
   private lockedWeek(date: string): boolean {
     return this.selfService() && this.madeWeek(date);
@@ -350,42 +291,29 @@ export class DayOffPage implements OnInit {
 
   /** Only cancelling: they gave up days they asked for and picked nothing new. */
   protected readonly cancelOnly = computed(
-    () => this.dropped().size > 0 && this.formDays().size === 0 && this.formEmergencyDays().size === 0
-      && this.droppedAsked().length === this.dropped().size,
+    () => this.dropped().size > 0 && this.formDays().size === 0 && this.droppedAsked().length === this.dropped().size,
   );
 
   /** They gave up a day but haven't picked the one they want instead (a regular day can't just be dropped). */
   protected readonly swapIncomplete = computed(() => !this.cancelOnly() && this.dropped().size > this.formDays().size);
 
-  /** What the self-service form is about to do, for its button. */
-  protected readonly selfAction = computed<'change' | 'cancel' | 'request' | 'emergency' | 'both' | 'none'>(() => {
+  /** What the form is about to do, for its button. */
+  protected readonly selfAction = computed<'change' | 'cancel' | 'request' | 'none'>(() => {
     if (this.cancelOnly()) return 'cancel';
     const picks = this.formDays().size;
-    const extra = this.formEmergencyDays().size;
     if (this.dropped().size && picks) return 'change';
-    if (picks && extra) return 'both';
     if (picks) return 'request';
-    if (extra) return 'emergency';
     return 'none';
   });
 
   /** The tile's state, for its look and its one-word label. */
   protected tileState(date: string): { css: string; label: string; icon: string } {
-    if (this.formEmergencyDays().has(date)) return { css: 'is-emergency', label: 'Emergency', icon: 'bi-exclamation-octagon-fill' };
+    // A holiday: every store is closed, so they're off already.
+    if (this.closedDay(date)) return { css: 'is-closed', label: 'Stores closed · Off', icon: 'bi-shop' };
     const cur = this.currentOn(date);
     if (cur && this.dropped().has(date)) return { css: 'is-dropped', label: 'Work', icon: 'bi-briefcase' };
-    if (this.formDays().has(date)) {
-      // With an emergency in the request no day is given by the system: this one waits for a manager too, so it
-      // isn't shown in green.
-      return this.formEmergencyDays().size
-        ? { css: 'is-emergency', label: 'Emergency', icon: 'bi-exclamation-octagon-fill' }
-        : { css: 'is-picked', label: cur ? 'Off' : 'New', icon: 'bi-check-lg' };
-    }
+    if (this.formDays().has(date)) return { css: 'is-picked', label: cur ? 'Off' : 'New', icon: 'bi-check-lg' };
     if (cur) {
-      // An emergency is part of this request: every day that week, the one they already have too, goes for approval.
-      if (this.formEmergencyDays().size) {
-        return { css: 'is-emergency', label: 'Emergency', icon: 'bi-exclamation-octagon-fill' };
-      }
       // Held next to an emergency: not given yet, a manager or admin decides it.
       if (cur.request?.heldForEmergency && cur.request.status === 'PENDING') {
         return { css: 'is-waiting', label: 'Waiting', icon: 'bi-hourglass-split' };
@@ -408,49 +336,63 @@ export class DayOffPage implements OnInit {
         ? { css: 'is-full', label: t.full ? 'Full' : 'Taken', icon: 'bi-lock-fill' }
         : { css: 'is-full', label: `${t.takenBy} is off`, icon: 'bi-person-fill' };
     }
-    if (this.windowApplies() && !this.isOpenDay(date)) return { css: 'is-past', label: 'Closed', icon: '' };
+    if (this.windowApplies() && !this.isOpenDay(date)) return { css: 'is-past', label: 'Not open', icon: '' };
+    // Their days off are used and none of them can give way: nothing more to pick this week.
+    if (this.weekUsed() && !this.giveWay()) return { css: 'is-past', label: '', icon: '' };
     return { css: 'is-open', label: 'Open', icon: '' };
   }
 
-  /** A tile that can't be tapped: past, waiting for a manager, or outside the request window. */
+  /** Only a day that can really be had is tappable: everything else is switched off. */
   protected selfTileDisabled(date: string): boolean {
+    if (this.closedDay(date)) return true;
     if (this.currentOn(date) && this.lockedWeek(date)) return true;
-    if (this.formEmergencyDays().has(date) || this.formDays().has(date) || this.currentOn(date)) return false;
+    if (this.formDays().has(date) || this.currentOn(date)) return false;
     if (date < this.todayIso) return true;
     const mine = this.myRequestOn(date);
     if (mine?.emergency && mine.status !== 'REJECTED') return true;
-    if (this.lockedWeek(date) || mine?.status === 'REJECTED' || this.formTaken().has(date)) return false;
-    return this.windowApplies() && !this.isOpenDay(date);
+    if (this.noRoom(date)) return true;
+    if (this.windowApplies() && !this.isOpenDay(date)) return true;
+    return this.weekUsed() && !this.giveWay();
   }
 
-  /** Tapping a day when asking for yourself. */
+  /** As many days off as they get that week are already theirs or picked. */
+  private weekUsed(): boolean {
+    return this.keptOff().length + this.formDays().size >= this.maxDaysPerWeek();
+  }
+
+  /**
+   * With their days off used, the day that gives way when they tap another open day: one the system gave them (held
+   * first, then the regular day). Someone with a single day off a week can also just tap another day to change the
+   * day they asked for or picked.
+   */
+  private giveWay(): { kept?: CurrentOff; pick?: string } | null {
+    const single = this.maxDaysPerWeek() === 1;
+    const order: Record<OffKind, number> = { HELD: 0, REGULAR: 1, ASKED: 2 };
+    const kept = [...this.keptOff()]
+      .filter((c) => c.kind !== 'ASKED' || single)
+      .sort((a, b) => order[a.kind] - order[b.kind] || b.date.localeCompare(a.date))[0];
+    if (kept) return { kept };
+    if (single && this.formDays().size === 1) return { pick: [...this.formDays()][0] };
+    return null;
+  }
+
+  /** Tapping a day in the picker. */
   private selfToggle(date: string): void {
-    const limit = this.maxDaysPerWeek();
-    if (this.formEmergencyDays().has(date)) {
-      this.formEmergencyDays.update((set) => this.without(set, date));
-      return;
-    }
+    if (this.selfTileDisabled(date)) return;
     const cur = this.currentOn(date);
-    if (cur && this.lockedWeek(date)) {
-      // The schedule is made: their day off there is the manager's to move.
-      return;
-    }
     if (cur) {
       if (this.dropped().has(date)) {
         // Keep it after all: make room by letting go of the newest day picked.
         this.dropped.update((set) => this.without(set, date));
         const picks = [...this.formDays()].sort();
-        while (this.keptOff().length + picks.length > limit && picks.length) {
+        while (this.keptOff().length + picks.length > this.maxDaysPerWeek() && picks.length) {
           const last = picks.pop()!;
           this.formDays.update((set) => this.without(set, last));
           this.swapOf.update((m) => { const n = new Map(m); n.delete(last); return n; });
-          // Still wanted: past the weekly limit it goes as an emergency.
-          this.addEmergency(last, this.myRequestOn(last), true);
         }
       } else {
         // Give this day up (they'll work it); the day they want instead is tapped next.
         this.dropped.update((set) => new Set(set).add(date));
-        this.fillNormal();
       }
       return;
     }
@@ -461,84 +403,35 @@ export class DayOffPage implements OnInit {
         this.swapOf.update((m) => { const n = new Map(m); n.delete(date); return n; });
         this.dropped.update((set) => this.without(set, replaced));
       }
-      this.fillNormal();
       return;
     }
-    const mine = this.myRequestOn(date);
-    // Full, taken, turned down, changed by a manager, or a week whose schedule is made: only an emergency.
-    if (this.emergencyOnly(date)) {
-      this.addEmergency(date, mine);
-      return;
-    }
-    if (this.keptOff().length + this.formDays().size < limit) {
+    if (!this.weekUsed()) {
       this.formDays.update((set) => new Set(set).add(date));
       return;
     }
-    // Their days off are used. A day the system gave them (held or regular) that hasn't been swapped yet gives way to
-    // the day they pick: held days first, then the regular day.
-    const order: Record<OffKind, number> = { HELD: 0, REGULAR: 1, ASKED: 2 };
-    const give = [...this.keptOff()]
-      .filter((c) => c.kind !== 'ASKED')
-      .sort((a, b) => order[a.kind] - order[b.kind] || b.date.localeCompare(a.date))[0];
-    if (give) {
-      this.dropped.update((set) => new Set(set).add(give.date));
-      this.swapOf.update((m) => new Map(m).set(date, give.date));
+    // Their days off are used: the new day takes the place of one they have.
+    const give = this.giveWay();
+    if (give?.kept) {
+      const from = give.kept.date;
+      this.dropped.update((set) => new Set(set).add(from));
+      this.swapOf.update((m) => new Map(m).set(date, from));
       this.formDays.update((set) => new Set(set).add(date));
-      return;
+    } else if (give?.pick) {
+      const old = give.pick;
+      const replaced = this.swapOf().get(old);
+      this.swapOf.update((m) => {
+        const n = new Map(m);
+        n.delete(old);
+        if (replaced) n.set(date, replaced);
+        return n;
+      });
+      this.formDays.set(new Set([date]));
     }
-    // Every day off they get is one they chose (asked before, or picked just now): one more day than they normally
-    // get (1 for a 6-day worker, 2 for a 5-day worker) is an emergency, for a manager to approve.
-    this.addEmergency(date, mine);
   }
 
-  /** Every day that goes for approval with this emergency request, in order (the day they already have too). */
-  protected readonly emergencyAllDays = computed(() => {
-    if (!this.formEmergencyDays().size) return [];
-    return [...new Set([...this.keptOff().map((c) => c.date), ...this.formDays(), ...this.formEmergencyDays()])].sort();
-  });
-
-  /** A day only an emergency can get: full, taken, turned down, or in a week whose schedule is made. */
-  private emergencyOnly(date: string): boolean {
+  /** A day nobody can ask for: full, taken by a colleague, turned down, or in a week whose schedule is made. */
+  private noRoom(date: string): boolean {
     return this.lockedWeek(date) || this.myRequestOn(date)?.status === 'REJECTED' || this.formTaken().has(date);
-  }
-
-  /**
-   * Room again under the weekly limit (a day was unpicked or given up): the earliest day that was only an emergency
-   * because the limit was used becomes a normal day off.
-   */
-  private fillNormal(): void {
-    const limit = this.maxDaysPerWeek();
-    const waiting = [...this.formEmergencyDays()].filter((d) => !this.emergencyOnly(d)).sort();
-    while (waiting.length && this.keptOff().length + this.formDays().size < limit) {
-      const d = waiting.shift()!;
-      this.formEmergencyDays.update((set) => this.without(set, d));
-      this.formDays.update((set) => new Set(set).add(d));
-    }
-  }
-
-  /** Keeps the day they had and sends the new one as an emergency instead (they need both off). */
-  protected keepBoth(date: string): void {
-    const replaced = this.swapOf().get(date);
-    this.formDays.update((set) => this.without(set, date));
-    if (replaced) {
-      this.swapOf.update((m) => { const n = new Map(m); n.delete(date); return n; });
-      this.dropped.update((set) => this.without(set, replaced));
-    }
-    this.addEmergency(date, this.myRequestOn(date));
-  }
-
-  private addEmergency(date: string, mine?: DayOffRequest, quiet = false): void {
-    const w = this.window();
-    if (this.selfService() && !isTakenBack(mine) && w?.oneEmergencyPerMonth && w.emergencyUsedThisMonth) {
-      if (!quiet) {
-        const limit = this.maxDaysPerWeek();
-        this.toast.error(this.emergencyOnly(date)
-          ? 'Emergency used this month.'
-          : `Only ${limit} day${limit === 1 ? '' : 's'} off a week · emergency used this month.`);
-      }
-      return;
-    }
-    this.formEmergencyDays.update((set) => new Set(set).add(date));
   }
 
   private without(set: Set<string>, value: string): Set<string> {
@@ -547,18 +440,12 @@ export class DayOffPage implements OnInit {
     return next;
   }
 
-  /** Sends what was picked: swaps (after one last check), new days off, then any emergency. */
+  /** Sends what was picked: swaps (after one last check) and new days off. */
   private async submitSelf(): Promise<void> {
     const employeeId = this.formEmployeeId();
     if (!employeeId) return;
     const picks = [...this.formDays()].sort();
-    const extra = [...this.formEmergencyDays()].sort();
     const given = [...this.dropped()].sort().map((d) => this.currentOn(d)).filter((c): c is CurrentOff => !!c);
-    const reason = clean(this.formReason);
-    if (extra.length && !reason) {
-      this.toast.error('Add the reason for the emergency.');
-      return;
-    }
     const day = (d: string) => formatDay(d, { weekday: 'short', month: 'short', day: 'numeric' });
     // "You" when asking for yourself, their first name when a manager enters it for them.
     const me = this.selfService();
@@ -592,28 +479,20 @@ export class DayOffPage implements OnInit {
       this.loadMyWeeks();
       return;
     }
+    if (!picks.length) return;
     if (given.length) {
       const ok = await this.confirm.ask({
         title: `Change ${whose} day off?`,
         message: `${me ? "You'll" : who + ' will'} work ${given.map((c) => day(c.date)).join(' and ')} and be off ${picks.map(day).join(' and ')}.`,
         icon: 'bi-arrow-left-right',
         tone: 'primary',
-        notes: extra.length ? [`${extra.map(day).join(' and ')}: emergency, a manager approves.`] : undefined,
         confirmText: 'Yes, change it',
         cancelText: 'Go back',
       });
       if (!ok) return;
     }
     this.saving.set(true);
-    const done: string[] = [];
-    // With an emergency in the request nothing is given by the system: every day waits for a manager or admin.
-    // Entered for someone else, the emergency goes first so the other days are held with it from the start.
-    const emergencyFirst = !me && extra.length > 0;
     try {
-      if (emergencyFirst) {
-        await firstValueFrom(this.api.createDayOff({ employeeId, dates: extra, reason, emergency: true, override: false }));
-        done.push(`Sent for approval: ${extra.map(day).join(' and ')}.`);
-      }
       // A day they asked for moves to the new day; a regular or held day simply gives way when the new day is given.
       const asked = given.filter((c) => c.kind === 'ASKED' && c.request);
       const moved = Math.min(asked.length, picks.length);
@@ -624,18 +503,9 @@ export class DayOffPage implements OnInit {
       if (rest.length) {
         await firstValueFrom(this.api.createDayOff({ employeeId, dates: rest, reason: null, emergency: false, override: false }));
       }
-      if (picks.length && !extra.length) done.push(`${me ? "You're" : who + ' is'} off ${picks.map(day).join(' and ')}.`);
-      if (extra.length && !emergencyFirst) {
-        await firstValueFrom(this.api.createDayOff({ employeeId, dates: extra, reason, emergency: true, override: false }));
-      }
-      if (extra.length) {
-        done.length = 0;
-        done.push(`Sent for approval: ${[...picks, ...extra].sort().map(day).join(', ')}.`);
-      }
     } catch {
       // The error is shown already; whatever went through stays. Show the week as it is now.
       this.saving.set(false);
-      if (done.length) this.toast.success(done.join(' '));
       this.resetPicks();
       this.loadTaken();
       this.load();
@@ -644,15 +514,14 @@ export class DayOffPage implements OnInit {
     }
     this.saving.set(false);
     this.modalOpen.set(false);
-    this.toast.success(done.join(' '));
-    this.status.set(extra.length ? 'PENDING' : 'ALL');
+    this.toast.success(`${me ? "You're" : who + ' is'} off ${picks.map(day).join(' and ')}.`);
+    this.status.set('ALL');
     this.load();
     this.loadMyWeeks();
   }
 
   protected resetPicks(): void {
     this.formDays.set(new Set());
-    this.formEmergencyDays.set(new Set());
     this.dropped.set(new Set());
     this.swapOf.set(new Map());
   }
@@ -688,12 +557,15 @@ export class DayOffPage implements OnInit {
   });
 
   /** One week's seven days for the overview: what each day is for them. */
-  protected myWeekDays(week: string): { date: string; css: string; label: string }[] {
+  protected myWeekDays(week: string): { date: string; css: string; label: string; icon?: string }[] {
     const regular = new Set(this.auth.user()?.regularDaysOff ?? []);
     const list = this.myWeekRequests();
     const asked = list.some((r) => !r.reserved && !r.emergency && r.status !== 'REJECTED'
       && r.date >= week && r.date <= addDays(week, 6));
+    const closed = new Set(this.myWindow()?.closedDates ?? []);
     return weekDates(week).map((date) => {
+      // A holiday: every store is closed, so they're off already.
+      if (closed.has(date)) return { date, css: 'is-closed', label: 'Off', icon: 'bi-shop' };
       const r = list.find((x) => x.date === date);
       if (r && r.status !== 'REJECTED' && !pencilledIn(r)) {
         if (r.emergency) return { date, css: r.status === 'PENDING' ? 'is-waiting' : 'is-emergency', label: r.status === 'PENDING' ? 'Waiting' : 'Off' };
@@ -724,44 +596,6 @@ export class DayOffPage implements OnInit {
         });
       },
       error: () => undefined,
-    });
-  }
-
-  /** Taken-back or turned-down days off can be asked for again, as an emergency, straight from the list. */
-  protected canAskAgain(r: DayOffRequest): boolean {
-    return r.employeeId === this.auth.user()?.id && r.status === 'REJECTED' && !r.emergency && r.date >= this.todayIso;
-  }
-
-  protected async askAgain(r: DayOffRequest): Promise<void> {
-    const when = formatDay(r.date, { weekday: 'long', month: 'short', day: 'numeric' });
-    const w = this.window() ?? this.myWindow();
-    if (!isTakenBack(r) && w?.oneEmergencyPerMonth && w.emergencyUsedThisMonth) {
-      this.toast.error("Emergency used this month.");
-      return;
-    }
-    const reason = await this.confirm.askWithInput({
-      title: `Ask for ${formatDay(r.date, { weekday: 'short', month: 'short', day: 'numeric' })} again?`,
-      message: `It goes to your manager as an emergency request for ${when}.`,
-      icon: 'bi-exclamation-octagon',
-      tone: 'danger',
-      input: { label: 'Reason', placeholder: 'e.g. Doctor appointment', required: true, maxLength: 255 },
-      confirmText: 'Send emergency',
-    });
-    if (!reason) return;
-    if (!RULES.safeText.re.test(reason)) {
-      this.toast.error(`Reason: ${RULES.safeText.msg}`);
-      return;
-    }
-    this.busyId.set(r.id);
-    this.api.createDayOff({ employeeId: r.employeeId, dates: [r.date], reason, emergency: true, override: false }).subscribe({
-      next: () => {
-        this.busyId.set(null);
-        this.toast.success(`Emergency sent for ${when}.`);
-        this.status.set('PENDING');
-        this.load();
-        this.loadMyWeeks();
-      },
-      error: () => this.busyId.set(null),
     });
   }
 
@@ -927,19 +761,6 @@ export class DayOffPage implements OnInit {
 
   /** How many days off they normally have a week. */
   protected readonly usualDaysOff = computed(() => 7 - (this.auth.user()?.workDaysPerWeek ?? 6));
-
-  /**
-   * Regular days that become work days if they send the days picked now: a day they choose replaces their regular
-   * day that week once they'd have more than their usual days off. Emergencies come on top, so they replace nothing.
-   */
-  protected readonly regularReplaced = computed(() => {
-    const regular = this.myRegularDates();
-    if (this.formEmergency() || regular.length === 0) return [];
-    const picked = [...this.formDays()].filter((d) => !regular.includes(d)).length;
-    const keptRegular = regular.filter((d) => !this.formDays().has(d));
-    const extra = picked + regular.length - this.usualDaysOff();
-    return extra > 0 ? keptRegular.slice(-extra) : [];
-  });
 
   /** A day the system reserved for them (picking it just keeps it). */
   protected isMyReserved(date: string): boolean {
@@ -1469,7 +1290,6 @@ export class DayOffPage implements OnInit {
     if (this.formWeek() < this.firstWeek()) this.formWeek.set(this.firstWeek());
     if (this.formWeek() > this.lastWeek()) this.formWeek.set(this.lastWeek());
     this.resetPicks();
-    this.formEmergency.set(false);
     this.formOverride.set(false);
     this.loadTaken();
   }
@@ -1504,8 +1324,6 @@ export class DayOffPage implements OnInit {
       error: () => this.window.set(null),
     });
     this.resetPicks();
-    this.formReason = '';
-    this.formEmergency.set(false);
     this.formOverride.set(false);
     this.formSearch.set('');
     this.loadFormEmployees();
@@ -1519,21 +1337,6 @@ export class DayOffPage implements OnInit {
     if (this.formWeek() < this.firstWeek()) this.formWeek.set(this.firstWeek());
     if (this.formWeek() > this.lastWeek()) this.formWeek.set(this.lastWeek());
     this.loadTaken();
-  }
-
-  protected setEmergency(on: boolean): void {
-    this.formEmergency.set(on);
-    if (on) {
-      // The whole request is now an emergency: extra days join the picked ones.
-      const extra = this.formEmergencyDays();
-      this.formDays.update((set) => new Set([...set, ...extra]));
-      this.formEmergencyDays.set(new Set());
-    } else {
-      // Back to a normal request: drop taken days and anything over the weekly limit.
-      const taken = this.formTaken();
-      const kept = [...this.formDays()].filter((d) => !taken.has(d)).sort().slice(0, this.maxDaysPerWeek());
-      this.formDays.set(new Set(kept));
-    }
   }
 
   /** Label for a day a normal request can't use: "Taken · Ana" (same store) or "Full" (area). */
@@ -1552,53 +1355,10 @@ export class DayOffPage implements OnInit {
       : `${t.takenBy} at your store already has this day`;
   }
 
-  private fullReason(date: string, me: boolean): string {
-    const t = this.formTaken().get(date);
-    return !t || t.full
-      ? `full (enough people are already off, so the stores need ${me ? 'you' : 'them'})`
-      : `taken (${t.takenBy} at ${me ? 'your' : 'their'} store already has it)`;
-  }
-
+  /** "Give it now" (managers and admins): any day from today on, except a day every store is closed. */
   protected dayDisabled(date: string): boolean {
-    if (this.formDays().has(date) || this.formEmergencyDays().has(date)) {
-      return false;
-    }
-    // A holiday: every store is closed, everyone is off already.
-    if (this.closedDay(date)) {
-      return true;
-    }
-    if (date < this.todayIso) {
-      return true;
-    }
-    // A day they already asked for (a reserved or regular day can be picked: that just keeps it).
-    const mine = this.myRequestOn(date);
-    // A day turned down can be asked for again.
-    if (mine && mine.status !== 'REJECTED' && !mine.reserved && !(this.formOverride() && this.canOverride())) {
-      return true;
-    }
-    // A week whose schedule is made: any day can be clicked, and asks about an emergency request.
-    if (this.madeWeek(date) && (this.selfService() || this.auth.selfService()) && !(mine && mine.status !== 'REJECTED')) {
-      return false;
-    }
-    // A rejected day can be clicked while requests are open: it asks about an emergency request.
-    if (mine?.status === 'REJECTED' && (this.selfService() || this.auth.selfService())) {
-      return this.windowApplies() && !this.isOpenDay(date);
-    }
-    // A full or taken day can be clicked: it asks about an emergency request.
-    if (this.takenBy(date) !== null && !(this.formOverride() && this.canOverride())) {
-      return this.windowApplies() && !this.isOpenDay(date);
-    }
-    // Limit used up: any other day can still be clicked, and asks about an emergency request.
-    if (this.overflowsToEmergency()) {
-      return false;
-    }
-    if (this.normalPicks() >= this.formMaxDays()) {
-      return true;
-    }
-    if (this.windowApplies() && !this.isOpenDay(date)) {
-      return true;
-    }
-    return !this.formEmergency() && !(this.formOverride() && this.canOverride()) && this.takenBy(date) !== null;
+    if (this.formDays().has(date)) return false;
+    return this.closedDay(date) || date < this.todayIso;
   }
 
   private loadTaken(): void {
@@ -1620,9 +1380,6 @@ export class DayOffPage implements OnInit {
       this.formTaken.set(new Map(taken.map((d) => [d.date, d])));
       this.formMine.set(mine);
       this.formWeekLoaded.set(true);
-      if (this.formEmergency() && !this.emergencyAvailable()) {
-        this.setEmergency(false);
-      }
     });
   }
 
@@ -1642,177 +1399,17 @@ export class DayOffPage implements OnInit {
     this.loadTaken();
   }
 
-  protected async toggleDay(date: string): Promise<void> {
+  protected toggleDay(date: string): void {
     if (this.inline()) {
       this.selfToggle(date);
       return;
     }
-    if (this.formEmergencyDays().has(date)) {
-      this.formEmergencyDays.update((set) => {
-        const next = new Set(set);
-        next.delete(date);
-        return next;
-      });
-      return;
-    }
-    if (this.formDays().has(date)) {
-      this.formDays.update((set) => {
-        const next = new Set(set);
-        next.delete(date);
-        return next;
-      });
-      // With room for a normal day again, extra days can't go as an emergency (the week isn't full): pick again.
-      if (this.formEmergencyDays().size && !this.overflowsToEmergency()) {
-        this.formEmergencyDays.set(new Set());
-        this.toast.info('Emergency cleared · pick a normal day off.');
-      }
-      return;
-    }
-    // The week's schedule is made: the manager decides now, so it can only go as an emergency.
-    const have = this.myRequestOn(date);
-    if ((this.selfService() || this.auth.selfService()) && this.madeWeek(date) && !(have && have.status !== 'REJECTED')) {
-      await this.askEmergency(date, false, false, true);
-      return;
-    }
-    // Their request for this day was rejected: while requests are open they can ask again, as an emergency only.
-    if ((this.selfService() || this.auth.selfService()) && this.myRequestOn(date)?.status === 'REJECTED'
-      && (!this.windowApplies() || this.isOpenDay(date))) {
-      await this.askEmergency(date, false, true);
-      return;
-    }
-    if (this.takenBy(date) !== null && !(this.formOverride() && this.canOverride())) {
-      await this.askEmergency(date, true);
-      return;
-    }
-    if (this.overflowsToEmergency() && !this.isMyRegular(date)) {
-      // The day has room: changing a day they already have needs no emergency request.
-      if (await this.offerMove(date)) return;
-      await this.askEmergency(date);
-      return;
-    }
-    if (this.isMyRegular(date) || this.normalPicks() < this.formMaxDays()) {
-      this.formDays.update((set) => {
-        const next = new Set(set).add(date);
-        // A different day swaps out their regular day: it isn't kept alongside the new one.
-        if (!this.isMyRegular(date)) {
-          for (const d of [...next]) if (this.isMyRegular(d)) next.delete(d);
-        }
-        return next;
-      });
-    }
-  }
-
-  /**
-   * Their days off this week are used up but this day still has room: they changed their mind, so offer to move a day
-   * they have (one picked here, or one already given) instead of sending an emergency request. One question per day
-   * they could give up; saying no to all of them goes on to the emergency question.
-   */
-  private async offerMove(date: string): Promise<boolean> {
-    if (this.formEmergency() || (this.formOverride() && this.canOverride())) return false;
-    const me = this.selfService() || this.auth.selfService();
-    const picked = [...this.formDays()].filter((d) => !this.isMyRegular(d)).sort();
-    const given = this.formMine()
-      .filter((r) => !r.emergency && !r.reserved && r.status !== 'REJECTED' && r.date >= this.todayIso && r.date !== date)
-      .sort((a, b) => a.date.localeCompare(b.date));
-    const choices: { date: string; request?: DayOffRequest }[] = [
-      ...picked.map((d) => ({ date: d })),
-      ...given.map((r) => ({ date: r.date, request: r })),
-    ];
-    const long = (d: string) => formatDay(d, { weekday: 'long', month: 'short', day: 'numeric' });
-    const short = (d: string) => formatDay(d, { weekday: 'short' });
-    for (const [i, c] of choices.entries()) {
-      const last = i === choices.length - 1;
-      const ok = await this.confirm.ask({
-        title: me ? 'Change your day off?' : 'Change their day off?',
-        message: c.request
-          ? `${me ? "You're" : "They're"} off ${long(c.date)}. Move that day off to ${long(date)}?`
-          : `${me ? 'You' : 'They'} picked ${long(c.date)}. Take ${long(date)} instead?`,
-        icon: 'bi-arrow-left-right',
-        tone: 'primary',
-        notes: last ? [`Need both? Keep ${short(c.date)} → emergency.`] : undefined,
-        confirmText: `Move to ${short(date)}`,
-        cancelText: `Keep ${short(c.date)}`,
-      });
-      if (!ok) continue;
-      if (c.request) {
-        this.moveTo(c.request, date);
-      } else {
-        this.formDays.update((set) => {
-          const next = new Set(set);
-          next.delete(c.date);
-          next.add(date);
-          return next;
-        });
-      }
-      return true;
-    }
-    return false;
-  }
-
-  /** Moves a day off they already have to another day of the same week (the server checks the day still has room). */
-  private moveTo(r: DayOffRequest, date: string): void {
-    const fmt = (d: string) => formatDay(d, { weekday: 'short', month: 'short', day: 'numeric' });
-    this.saving.set(true);
-    this.api.moveDayOff(r.id, date).subscribe({
-      next: (moved) => {
-        this.saving.set(false);
-        const mine = moved.employeeId === this.auth.user()?.id;
-        const who = mine ? "You're" : `${moved.employeeName.split(' ')[0]} is`;
-        this.toast.success(`${who} now off ${fmt(moved.date)} instead of ${fmt(r.date)}.`);
-        this.modalOpen.set(false);
-        this.status.set('APPROVED');
-        this.load();
-      },
-      // Not moved (the reason is shown): they keep their day. Refresh the week, it may have changed.
-      error: () => {
-        this.saving.set(false);
-        this.loadTaken();
-      },
+    // "Give it now": any day, no checks.
+    this.formDays.update((set) => {
+      const next = new Set(set);
+      if (!next.delete(date)) next.add(date);
+      return next;
     });
-  }
-
-  /** A full day, or past the weekly limit: asks whether this day should be sent as an emergency request. */
-  private async askEmergency(date: string, full = false, rejected = false, made = false): Promise<void> {
-    const me = this.selfService() || this.auth.selfService();
-    if (me && this.window()?.oneEmergencyPerMonth && this.window()?.emergencyUsedThisMonth) {
-      this.toast.error("Emergency used this month.");
-      return;
-    }
-    const limit = this.maxDaysPerWeek();
-    const when = formatDay(date, { weekday: 'long', month: 'short', day: 'numeric' });
-    const already = this.existingNormal() > 0 && this.normalPicks() === 0;
-    // A full day stays full: point them to the days that still have room first (emergency is for urgent cases).
-    const w = this.window();
-    const stillOpen = full && !rejected && !made && this.normalPicks() < this.formMaxDays()
-      ? this.formWeekDates().filter((d) => d !== date && d >= this.todayIso && (!w?.enabled || this.isOpenDay(d))
-        && !this.takenBy(d) && !this.formDays().has(d)
-        && !this.formMine().some((r) => r.date === d && r.status !== 'REJECTED'))
-      : [];
-    const openList = stillOpen.map((d) => formatDay(d, { weekday: 'short', month: 'short', day: 'numeric' })).join(', ');
-    const ok = await this.confirm.ask({
-      title: 'Send an emergency request?',
-      message: made
-        ? `The schedule for this week is already made, so ${me ? 'your' : 'their'} manager decides now. Do you want to ask for ${when} as an emergency day off?`
-        : rejected
-        ? `${me ? 'Your' : 'Their'} day-off request for ${when} was rejected. Do you want to ask for it again as an emergency day off?`
-        : full
-        ? `${when} is ${this.fullReason(date, me)}. Do you want to ask for it as an emergency day off?`
-        : `${me ? 'You' : 'They'} can take ${limit} day${limit === 1 ? '' : 's'} off a week` +
-        `${already ? `, and ${me ? 'you' : 'they'} already have ${limit === 1 ? 'it' : 'them'}` : ''}. ` +
-        `Do you want to ask for ${when} as an emergency day off?`,
-      icon: 'bi-exclamation-octagon',
-      tone: 'danger',
-      notes: [
-        ...(stillOpen.length ? [`Open days: ${openList}`] : []),
-        'A manager approves it.',
-        ...(this.window()?.oneEmergencyPerMonth ? ['Only one emergency request is allowed each month.'] : []),
-      ],
-      confirmText: stillOpen.length ? 'It\'s urgent: send emergency' : 'Yes, emergency request',
-      cancelText: stillOpen.length ? 'Pick another day' : undefined,
-    });
-    if (ok) {
-      this.formEmergencyDays.update((set) => new Set(set).add(date));
-    }
   }
 
   protected submit(): void {
@@ -1820,62 +1417,24 @@ export class DayOffPage implements OnInit {
       void this.submitSelf();
       return;
     }
+    // "Give it now": a manager or admin gives the day(s) straight away.
     const employeeId = this.formEmployeeId();
     const dates = [...this.formDays()].sort();
-    const extra = [...this.formEmergencyDays()].sort();
-    if (!employeeId || dates.length + extra.length === 0) {
+    if (!employeeId || dates.length === 0) {
       return;
     }
     this.saving.set(true);
-    const emergency = this.formEmergency();
-    const override = this.formOverride() && this.canOverride();
-    // Only emergencies carry a reason.
-    const reason = emergency ? clean(this.formReason) : null;
-    const extraReason = clean(this.formReason);
-    const fmt = (list: { date: string }[]) =>
-      list.map((c) => formatDay(c.date, { weekday: 'short', month: 'short', day: 'numeric' })).join(' and ');
-    const done = (created: DayOffRequest[], sentEmergency: DayOffRequest[]) => {
-      this.saving.set(false);
-      this.modalOpen.set(false);
-      const messages: string[] = [];
-      if (created.length) {
-        const days = created.length + ' day' + (created.length > 1 ? 's' : '');
-        const mine = created[0].employeeId === this.auth.user()?.id;
-        const first = created[0].employeeName.split(' ')[0];
-        messages.push(
-          override
-            ? `${days} off given to ${created[0].employeeName}. They've been told.`
-            : emergency
-              ? `Emergency request sent for ${fmt(created)}. A manager will decide.`
-              : `${mine ? "You're" : first + ' is'} off on ${fmt(created)}.`,
-        );
-      }
-      if (sentEmergency.length) {
-        messages.push(`Emergency request sent for ${fmt(sentEmergency)}. A manager will decide.`);
-      }
-      if (messages.length) this.toast.success(messages.join(' '));
-      // Normal requests are given straight away; only emergencies wait.
-      this.status.set((emergency && !override) || sentEmergency.length ? 'PENDING' : 'APPROVED');
-      this.load();
-    };
-    // Normal days first: once the week's normal days are used, the extra ones can go as an emergency.
-    const sendExtra = (created: DayOffRequest[]) => {
-      if (extra.length === 0) {
-        done(created, []);
-        return;
-      }
-      this.api.createDayOff({ employeeId, dates: extra, reason: extraReason, emergency: true, override: false }).subscribe({
-        next: (sent) => done(created, sent),
-        // The normal days went through; the emergency didn't (the reason is shown by the error toast).
-        error: () => (created.length ? done(created, []) : this.saving.set(false)),
-      });
-    };
-    if (dates.length === 0) {
-      sendExtra([]);
-      return;
-    }
-    this.api.createDayOff({ employeeId, dates, reason, emergency, override }).subscribe({
-      next: (created) => sendExtra(created),
+    this.api.createDayOff({ employeeId, dates, reason: null, emergency: false, override: true }).subscribe({
+      next: (created) => {
+        this.saving.set(false);
+        this.modalOpen.set(false);
+        if (created.length) {
+          const days = created.length + ' day' + (created.length > 1 ? 's' : '');
+          this.toast.success(`${days} off given to ${created[0].employeeName}.`);
+        }
+        this.status.set('APPROVED');
+        this.load();
+      },
       error: () => this.saving.set(false),
     });
   }

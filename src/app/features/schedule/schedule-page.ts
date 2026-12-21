@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -41,6 +41,7 @@ import { formatHours, formatTime, minOn } from '../../core/store-hours';
 import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
+import { EmergencyRequest } from '../day-off/emergency-request';
 import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
@@ -98,7 +99,27 @@ interface FillGap {
   candidates: FillCandidate[];
 }
 
-/** Label of a store-less work day: Operations people just work, with the store they visit if they marked one. */
+const STORE_TEAMS_KEY = 'at.schedule.storeTeams';
+const REQUEST_NAMES_KEY = 'at.schedule.requestNames';
+
+/** A yes/no choice remembered on this device ('1' / '0'); the default when nothing is saved or storage is off. */
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function saveFlag(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // Storage can be unavailable (private mode); the choice just isn't remembered.
+  }
+}
+
 interface StoreBoardRow {
   storeId: number | null;
   /** Set on the first store of each sub area (areas split into sub areas): the heading above it. */
@@ -111,6 +132,26 @@ interface StoreBoardRow {
   /** Days whose minimum differs from the usual one, e.g. "Sun 2". */
   exceptions: string;
   cells: { people: StorePerson[]; guests: BorrowedShift[]; hours: DayHours | null; closed: boolean; short: boolean; min: number }[];
+  /** Who can work at this store: its own people (primary, secondary), then the floaters who may be sent here. */
+  team: StoreTeamMember[];
+}
+
+/** Someone who can work at a store, with their week so far: days working against the days they work a week. */
+interface StoreTeamMember {
+  row: EmployeeRow;
+  /** P, S or F: primary or secondary here, or a floater who can come here. */
+  role: 'PRIMARY' | 'SECONDARY' | 'FLOATER';
+  /** Days they're working this week (anywhere), and how many of those are at this store. */
+  working: number;
+  here: number;
+}
+
+/** One group of the "who asked for their days off" strip. */
+interface RequestGroup {
+  key: 'yes' | 'regular' | 'no' | 'denied' | 'full';
+  title: string;
+  icon: string;
+  people: WeekRequestPerson[];
 }
 
 /** One day an Area Manager proposes to change: Off, or Work (at a store). */
@@ -139,7 +180,7 @@ export function rowGroup(r: { role: string; trainee?: boolean }): number {
 
 @Component({
   selector: 'app-schedule-page',
-  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, Modal],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, Modal, EmergencyRequest],
   templateUrl: './schedule-page.html',
 })
 export class SchedulePage implements OnInit {
@@ -305,6 +346,7 @@ export class SchedulePage implements OnInit {
             short: c.storeId !== null && !closed && people.length + guests.length < min,
           };
         }),
+        team: c.storeId === null ? [] : this.storeTeam(s, c.storeId),
       }));
     const off = s.dates.map((_, i) =>
       s.rows
@@ -341,6 +383,62 @@ export class SchedulePage implements OnInit {
     );
     return { stores, off, blank, ops };
   });
+
+  /**
+   * Who is open to work at a store: the people whose home store it is (primary first, then secondary), then the
+   * floaters who may be sent there (any store when they have no list). Each with their days this week.
+   */
+  private storeTeam(s: Schedule, storeId: number): StoreTeamMember[] {
+    const order = { PRIMARY: 0, SECONDARY: 1, FLOATER: 2 };
+    const out: StoreTeamMember[] = [];
+    for (const row of s.rows) {
+      if (row.storeless) continue;
+      const home = row.homeStoreId === storeId;
+      const floater = (row.storeRole ?? 'FLOATER') === 'FLOATER';
+      const listed = !!row.floatStoreIds?.includes(storeId);
+      // Their own store; a floater with no list (any store) or with this store on it; anyone else given this store.
+      if (!home && !listed && !(floater && !row.floatStoreIds?.length)) continue;
+      out.push({
+        row,
+        role: home && !floater ? (row.storeRole as 'PRIMARY' | 'SECONDARY') : 'FLOATER',
+        working: row.days.filter((d) => d.type === 'WORK').length,
+        here: row.days.filter((d) => d.type === 'WORK' && d.storeId === storeId && !d.lentTo).length,
+      });
+    }
+    return out.sort((a, b) => order[a.role] - order[b.role] || a.row.employeeName.localeCompare(b.row.employeeName));
+  }
+
+  /** The "open to work here" lists in the By store view can be folded away (remembered). */
+  protected readonly storeTeamsOpen = signal(readFlag(STORE_TEAMS_KEY, true));
+
+  protected toggleStoreTeams(): void {
+    this.storeTeamsOpen.update((v) => !v);
+    saveFlag(STORE_TEAMS_KEY, this.storeTeamsOpen());
+  }
+
+  // ---------- Requested / not requested, on top of every tab ----------
+
+  /** Who asked for their days off this week and who didn't, for the strip above the schedule. */
+  protected readonly requestGroups = computed<RequestGroup[]>(() => {
+    const rs = this.requestStatus();
+    if (!rs || rs.total === 0) return [];
+    const groups: RequestGroup[] = [
+      { key: 'yes', title: 'Requested', icon: 'bi-check-circle-fill', people: this.az([...rs.others, ...rs.fewer]) },
+      { key: 'regular', title: 'Regular day', icon: 'bi-arrow-repeat', people: this.az(rs.regular) },
+      { key: 'no', title: 'Not requested', icon: 'bi-exclamation-circle-fill', people: this.az([...rs.missing, ...rs.reserved]) },
+      { key: 'denied', title: 'Turned down', icon: 'bi-x-octagon-fill', people: this.az(rs.denied) },
+      { key: 'full', title: 'All 7 days', icon: 'bi-calendar-week', people: this.az(rs.fullWeek) },
+    ];
+    // Requested and Not requested always show (even at 0); the others only when someone is in them.
+    return groups.filter((g) => g.key === 'yes' || g.key === 'no' || g.people.length > 0);
+  });
+  /** The names under the numbers can be folded away (remembered). */
+  protected readonly requestNamesOpen = signal(readFlag(REQUEST_NAMES_KEY, true));
+
+  protected toggleRequestNames(): void {
+    this.requestNamesOpen.update((v) => !v);
+    saveFlag(REQUEST_NAMES_KEY, this.requestNamesOpen());
+  }
 
   /** There is at least one Operations person working this week (the By store view gets an Operations row). */
   protected readonly hasOps = computed(() => this.storeView().ops.some((list) => list.length > 0));
@@ -423,6 +521,34 @@ export class SchedulePage implements OnInit {
     return s.rows.reduce((n, r) => n + r.days.filter((c) => !!c.changedFrom).length, 0)
       + (s.borrowed ?? []).filter((b) => b.addedAfterPublish).length;
   });
+
+  /** Each change since the week was first published: who, which day, what it was and what it is now. */
+  protected readonly changes = computed(() => {
+    const s = this.schedule();
+    if (!s) return [];
+    const me = this.auth.user()?.id;
+    const out: { key: string; name: string; mine: boolean; date: string; was: string | null; now: string }[] = [];
+    for (const r of s.rows) {
+      for (const c of r.days) {
+        if (!c.changedFrom) continue;
+        out.push({
+          key: r.employeeId + '|' + c.date,
+          name: r.employeeName,
+          mine: r.employeeId === me,
+          date: c.date,
+          was: c.changedFrom,
+          now: c.type === 'WORK' ? (c.storeName ?? 'Work') : 'Off',
+        });
+      }
+    }
+    for (const b of s.borrowed ?? []) {
+      if (!b.addedAfterPublish) continue;
+      out.push({ key: 'b' + b.id, name: b.employeeName, mine: b.employeeId === me, date: b.date, was: null, now: b.storeName + ' · brought in' });
+    }
+    // Their own changes first, then day by day.
+    return out.sort((a, b) => Number(b.mine) - Number(a.mine) || a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  });
+  protected readonly changesOpen = signal(true);
 
   // ---------- Bringing someone in from another area for a day (Market Managers and admins; rare) ----------
 
@@ -636,7 +762,8 @@ export class SchedulePage implements OnInit {
     if (t) {
       // A name from the team list: placed at this store that day.
       const c = t.days[dayIndex];
-      return storeId !== null && !(c.type === 'WORK' && c.storeId === storeId);
+      const closed = !!this.schedule()?.storeCoverage.find((x) => x.storeId === storeId)?.dailyHours[dayIndex]?.closed;
+      return storeId !== null && !closed && !(c.type === 'WORK' && c.storeId === storeId);
     }
     return this.canDropOnStore(storeId, dayIndex);
   }
@@ -1112,7 +1239,7 @@ export class SchedulePage implements OnInit {
     });
     const week = this.week();
     if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) {
-      this.weekStart.set(weekStartOf(week));
+      this.weekStart.set(this.clampWeek(weekStartOf(week)));
     }
     this.api.areas().subscribe((list) => {
       const active = list.filter((a) => a.active);
@@ -1133,8 +1260,18 @@ export class SchedulePage implements OnInit {
   }
 
   protected shiftWeek(weeks: number): void {
-    this.weekStart.update((w) => addDays(w, weeks * 7));
+    this.weekStart.update((w) => this.clampWeek(addDays(w, weeks * 7)));
     this.load();
+  }
+
+  /** Employees see this week and the coming one only: no weeks gone by, nothing further ahead (the server checks too). */
+  protected readonly twoWeeksOnly = computed(() => this.auth.isEmployee());
+
+  private clampWeek(week: string): string {
+    if (!this.twoWeeksOnly()) return week;
+    const first = weekStartOf(today());
+    const last = addDays(first, 7);
+    return week < first ? first : week > last ? last : week;
   }
 
   protected goToThisWeek(): void {
@@ -1200,7 +1337,7 @@ export class SchedulePage implements OnInit {
 
   protected jumpTo(date: string): void {
     if (date) {
-      this.weekStart.set(weekStartOf(date));
+      this.weekStart.set(this.clampWeek(weekStartOf(date)));
       this.load();
     }
   }
@@ -1451,15 +1588,20 @@ export class SchedulePage implements OnInit {
     this.teamDrag.set(null);
   }
 
+  /** Over the list of names under the store (where a drag may have started): not a drop for the whole week. */
+  private overStoreTeam(event: Event): boolean {
+    return event.target instanceof Element && !!event.target.closest('.sb-team');
+  }
+
   protected onStoreHeadDragOver(event: DragEvent): void {
-    if (this.teamDrag()) event.preventDefault();
+    if (this.teamDrag() && !this.overStoreTeam(event)) event.preventDefault();
   }
 
   protected onStoreHeadDrop(event: DragEvent, storeId: number | null): void {
     event.preventDefault();
     const row = this.teamDrag();
     this.teamDrag.set(null);
-    if (row && storeId != null) this.placeForWeek(row, storeId);
+    if (row && storeId != null && !this.overStoreTeam(event)) this.placeForWeek(row, storeId);
   }
 
   /** Puts the person at that store on every day they work (or that is still empty) this week. */
@@ -1819,7 +1961,7 @@ export class SchedulePage implements OnInit {
       next: (done) => {
         this.suggesting.set(false);
         this.suggestOpen.set(false);
-        this.toast.success(`${done.length} day${done.length === 1 ? '' : 's'} off given. Each person has been told.`);
+        this.toast.success(`${done.length} day${done.length === 1 ? '' : 's'} off given.`);
         this.load();
       },
       error: () => this.suggesting.set(false),
@@ -2606,11 +2748,49 @@ export class SchedulePage implements OnInit {
     }
   }
 
-  protected onDragLeave(key: string): void {
+  protected onDragLeave(key: string, event?: DragEvent): void {
+    // Moving over a name or a label inside the same box isn't leaving it: the highlight stays steady.
+    const box = event?.currentTarget;
+    const to = event?.relatedTarget;
+    if (box instanceof Node && to instanceof Node && box.contains(to)) {
+      return;
+    }
     if (this.dropKey() === key) {
       this.dropKey.set(null);
     }
   }
+
+  /**
+   * While a name is being dragged, the page follows the pointer: near the top or bottom edge it scrolls up or down,
+   * and near the sides of the week table it scrolls the table, so a far-away day can be reached in one drag.
+   */
+  @HostListener('document:dragover', ['$event'])
+  protected onDragNearEdge(event: DragEvent): void {
+    if (!this.drag() && !this.teamDrag()) {
+      return;
+    }
+    const edge = 90;
+    const step = 24;
+    if (event.clientY < edge) {
+      window.scrollBy(0, -step);
+    } else if (event.clientY > window.innerHeight - edge) {
+      window.scrollBy(0, step);
+    }
+    const table = event.target instanceof Element ? event.target.closest('.table-responsive') : null;
+    if (table) {
+      const r = table.getBoundingClientRect();
+      // The first column stays in place, so the left edge starts after it.
+      const first = table.querySelector('th:first-child')?.getBoundingClientRect().width ?? 0;
+      if (event.clientX < r.left + first + 60) {
+        table.scrollLeft -= step;
+      } else if (event.clientX > r.right - edge) {
+        table.scrollLeft += step;
+      }
+    }
+  }
+
+  /** Names can be dragged (or tapped, then a day tapped) from the lists on every tab, while the week can be changed. */
+  protected readonly teamDraggable = computed(() => this.canEdit());
 
   protected async onDropOnPerson(event: DragEvent, row: EmployeeRow, dayIndex: number): Promise<void> {
     event.preventDefault();

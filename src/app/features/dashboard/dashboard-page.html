@@ -11,7 +11,7 @@
           Day-off requests open · week of
           @for (wk of w.openWeeks; track wk; let last = $last) { {{ short(wk) }}{{ last ? '' : ' & ' }} }
         } @else {
-          Day-off requests closed · emergencies only
+          Day-off requests closed
         }
       </a>
     }
@@ -320,3 +320,8 @@
     </section>
   </div>
 </div>
+
+<!-- Managers who work shifts: their own emergency day off, kept quiet on purpose. -->
+@if (auth.isManager() && auth.user()?.worksShifts !== false) {
+  <app-emergency-request />
+}

@@ -30,7 +30,7 @@
             <div class="dp-tile {{ d.css }}">
               <span class="dp-dow">{{ format(d.date, { weekday: 'short' }) }}</span>
               <span class="dp-num">{{ format(d.date, { day: 'numeric' }) }}</span>
-              <span class="dp-state">{{ d.label }}</span>
+              <span class="dp-state">@if (d.icon) { <i class="bi {{ d.icon }}"></i> }{{ d.label }}</span>
             </div>
           }
         </div>
@@ -41,7 +41,7 @@
         <span class="dp-dot"></span>
         @if (w.openUntil) { Open until {{ short(w.openUntil) }} }
         @else if (w.openWeeks.length) { Requests open }
-        @else { Requests closed · emergencies only }
+        @else { Requests closed }
       </div>
     }
   </section>
@@ -402,11 +402,6 @@
           }
         </div>
         <div class="dp-item-actions">
-          @if (canAskAgain(r)) {
-            <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busyId() === r.id" (click)="askAgain(r)">
-              <i class="bi bi-exclamation-octagon me-1"></i>Ask again
-            </button>
-          }
           @if (canMove(r)) {
             <button type="button" class="btn btn-sm btn-outline-primary" (click)="openChange(r)">
               <i class="bi bi-arrow-left-right me-1"></i>Change
@@ -428,7 +423,7 @@
 }
 
 <app-modal [open]="modalOpen()" [title]="selfService() ? mainActionLabel() : 'New day-off request'" (closed)="modalOpen.set(false)">
-<div class="req-form dp-form" [class.is-emergency-mode]="emergencyMode()">
+<div class="req-form dp-form">
   @if (auth.isAdmin()) {
     <div class="mb-3">
       <label class="form-label" for="nArea">Area</label>
@@ -483,9 +478,9 @@
 
   @if (selfService() && window(); as w) {
     @if (w.enabled && !w.openWeeks.length && !w.openUntil && !madeWeek(formWeek())) {
-      <div class="dp-banner is-closed"><i class="bi bi-lock-fill"></i>Closed · tap a day for emergency</div>
+      <div class="dp-banner is-closed"><i class="bi bi-lock-fill"></i>Requests closed</div>
     } @else if (madeWeek(formWeek())) {
-      <div class="dp-banner is-closed"><i class="bi bi-calendar-check"></i>Schedule made · tap a day for emergency</div>
+      <div class="dp-banner is-closed"><i class="bi bi-calendar-check"></i>Schedule made · ask your manager</div>
     }
   }
 
@@ -495,7 +490,7 @@
       @for (d of formWeekDates(); track d) {
         @let st = tileState(d);
         <button type="button" class="dp-tile {{ st.css }}" [disabled]="!formWeekLoaded() || selfTileDisabled(d)"
-                [attr.title]="takenTitle(d)" [attr.aria-pressed]="formDays().has(d) || formEmergencyDays().has(d)" (click)="toggleDay(d)">
+                [attr.title]="takenTitle(d)" [attr.aria-pressed]="formDays().has(d)" (click)="toggleDay(d)">
           <span class="dp-dow">{{ format(d, { weekday: 'short' }) }}</span>
           <span class="dp-num">{{ format(d, { day: 'numeric' }) }}</span>
           <span class="dp-state">@if (st.icon) { <i class="bi {{ st.icon }}"></i> }<span class="dp-state-text">{{ st.label }}</span></span>
@@ -507,17 +502,18 @@
       <span><i class="dp-sw is-mine"></i>Off</span>
       @if (pickerRegular().length) { <span><i class="dp-sw is-regular"></i>Regular</span> }
       <span><i class="dp-sw is-full"></i>Full / taken</span>
+      @if (formWeekHasClosed()) { <span><i class="dp-sw is-closed"></i>Stores closed</span> }
     </div>
 
     <!-- What's about to change -->
-    @if (swaps().length && !formEmergencyDays().size) {
+    @if (swaps().length) {
       <div class="dp-swap">
         @for (sw of swaps(); track sw.from) {
           <div class="dp-swap-row">
             <span class="dp-swap-day is-from">{{ dayNum(sw.from) }}</span>
             <i class="bi bi-arrow-right"></i>
             @if (sw.to) {
-              <span class="dp-swap-day is-to" [class.is-waiting]="formEmergencyDays().size > 0">{{ dayNum(sw.to) }}</span>
+              <span class="dp-swap-day is-to">{{ dayNum(sw.to) }}</span>
             } @else if (selfAction() === 'cancel') {
               <span class="dp-swap-day is-work"><i class="bi bi-briefcase me-1"></i>Work</span>
             } @else {
@@ -526,29 +522,28 @@
           </div>
         }
       </div>
-    } @else if (!swaps().length && formWeekLoaded() && !formDays().size && !formEmergencyDays().size && !madeWeek(formWeek())) {
+    } @else if (formWeekLoaded() && !formDays().size && !madeWeek(formWeek())) {
       <p class="dp-hint">
-        @if (keptOff().some(c => c.kind === 'ASKED')) { Tap your day to change it · more days = emergency }
-        @else if (keptOff().length) { Tap a new day to change }
-        @else { Tap the days you need · more than {{ maxDaysPerWeek() }} = emergency }
+        @if (keptOff().length) { Tap another day to change }
+        @else if (maxDaysPerWeek() > 0) { Tap the day you want }
       </p>
     }
   } @else {
-    <!-- Managers and admins entering it for someone on their team. -->
+    <!-- "Give it now": a manager or admin gives any day straight away. -->
     <div class="dp-strip is-rows">
       @for (d of formWeekDates(); track d) {
         <button type="button" class="dp-tile"
-                [class.is-picked]="formDays().has(d) && !emergencyMode()"
-                [class.is-emergency]="(formDays().has(d) && emergencyMode()) || formEmergencyDays().has(d)"
-                [class.is-full]="!!takenBy(d) && !formDays().has(d) && !formEmergencyDays().has(d)"
-                [class.is-open]="!takenBy(d) && !formDays().has(d) && !formEmergencyDays().has(d) && !dayDisabled(d)"
-                [class.is-mine]="!!myRequestOn(d) && myRequestOn(d)!.status !== 'REJECTED' && !formDays().has(d)"
-                [class.is-past]="dayDisabled(d)"
-                [disabled]="dayDisabled(d)" [attr.title]="takenTitle(d)" (click)="toggleDay(d)">
+                [class.is-picked]="formDays().has(d)"
+                [class.is-closed]="closedDay(d)"
+                [class.is-full]="!!takenBy(d) && !formDays().has(d) && !closedDay(d)"
+                [class.is-open]="!takenBy(d) && !formDays().has(d) && !dayDisabled(d)"
+                [class.is-mine]="!!myRequestOn(d) && myRequestOn(d)!.status !== 'REJECTED' && !formDays().has(d) && !closedDay(d)"
+                [class.is-past]="dayDisabled(d) && !closedDay(d)"
+                [disabled]="dayDisabled(d)" [attr.title]="takenTitle(d)" [attr.aria-pressed]="formDays().has(d)" (click)="toggleDay(d)">
           <span class="dp-dow">{{ format(d, { weekday: 'short' }) }}</span>
           <span class="dp-num">{{ format(d, { day: 'numeric' }) }}</span>
           <span class="dp-state">
-            @if (formEmergencyDays().has(d)) { <i class="bi bi-exclamation-octagon-fill"></i> }
+            @if (closedDay(d)) { <i class="bi bi-shop"></i><span class="dp-state-text">Stores closed · Off</span> }
             @else if (formDays().has(d)) { <i class="bi bi-check-lg"></i> }
             @else if (myRequestOn(d); as mine) { <span class="dp-state-text">{{ mine.status === 'REJECTED' ? 'Again' : mine.regular ? 'Regular' : 'Off' }}</span> }
             @else if (takenBy(d)) { <span class="dp-state-text">{{ formTaken().get(d)?.full ? 'Full' : formTaken().get(d)?.takenBy ? formTaken().get(d)?.takenBy + ' is off' : 'Taken' }}</span> }
@@ -569,57 +564,23 @@
         <div class="small text-muted-2">Any day, no checks.</div>
       </div>
     }
-  <!-- Emergency: the days, and the reason (required). -->
-  @if (emergencyMode() && !(formOverride() && canOverride())) {
-    <div class="dp-emergency">
-      <div class="dp-emergency-head">
-        <i class="bi bi-exclamation-octagon-fill"></i>
-        <strong>Emergency</strong>
-        @if (inline()) {
-          @for (d of emergencyAllDays(); track d) {
-            <button type="button" class="dp-emergency-chip" (click)="toggleDay(d)" [attr.aria-label]="'Remove ' + d">
-              {{ dayNum(d) }} <i class="bi bi-x"></i>
-            </button>
-          }
-        } @else {
-          @for (d of formEmergencyDays(); track d) {
-            <button type="button" class="dp-emergency-chip" (click)="toggleDay(d)" [attr.aria-label]="'Remove ' + d">
-              {{ dayNum(d) }} <i class="bi bi-x"></i>
-            </button>
-          }
-        }
-        <span class="dp-emergency-who">Manager approves</span>
-      </div>
-      <label class="visually-hidden" for="nReason">Reason</label>
-      <textarea id="nReason" class="form-control" rows="2" maxlength="255" [(ngModel)]="formReason"
-                [class.is-invalid]="reasonError()" placeholder="Reason (required) · e.g. Doctor appointment"></textarea>
-      <div class="invalid-feedback">{{ reasonError() }}</div>
-    </div>
-  }
 </div>
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="modalOpen.set(false)">Close</button>
     @if (inline()) {
-      <button type="button" class="btn dp-submit" [class.btn-primary]="!emergencyMode() && selfAction() !== 'cancel'" [class.btn-danger]="emergencyMode() || selfAction() === 'cancel'"
-              [disabled]="saving() || selfAction() === 'none' || swapIncomplete() || reasonMissing() || !!reasonError()" (click)="submit()">
+      <button type="button" class="btn dp-submit" [class.btn-primary]="selfAction() !== 'cancel'" [class.btn-danger]="selfAction() === 'cancel'"
+              [disabled]="saving() || selfAction() === 'none' || swapIncomplete()" (click)="submit()">
         @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
         @switch (selfAction()) {
-          @case ('change') {
-            @if (formEmergencyDays().size) { <i class="bi bi-send me-1"></i>Send all for approval }
-            @else { <i class="bi bi-arrow-left-right me-1"></i>Change day off }
-          }
+          @case ('change') { <i class="bi bi-arrow-left-right me-1"></i>Change day off }
           @case ('cancel') { <i class="bi bi-calendar-x me-1"></i>Cancel day off }
-          @case ('emergency') { <i class="bi bi-send me-1"></i>Send emergency }
-          @case ('both') { <i class="bi bi-send me-1"></i>Send all for approval }
           @default { <i class="bi bi-check-lg me-1"></i>Request day off }
         }
       </button>
     } @else {
-      <button type="button" class="btn" [class.btn-primary]="!emergencyMode()" [class.btn-danger]="emergencyMode()"
-              [disabled]="saving() || !formEmployeeId() || (formDays().size === 0 && formEmergencyDays().size === 0) || !!reasonError() || reasonMissing()" (click)="submit()">
+      <button type="button" class="btn btn-primary" [disabled]="saving() || !formEmployeeId() || formDays().size === 0" (click)="submit()">
         @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
-        {{ formOverride() && canOverride() ? 'Give day off' : formEmergency() || (formDays().size === 0 && formEmergencyDays().size > 0) ? 'Send for approval'
-          : formEmergencyDays().size ? 'Day off + emergency' : 'Request day off' }}
+        Give day off
       </button>
     }
   </ng-container>
