@@ -1,10 +1,10 @@
-import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { matchesSearch } from '../../core/paging';
+import { matchesSearch, matchesPerson } from '../../core/paging';
 import { AuthService } from '../../core/auth.service';
 import { LiveChange, LiveService } from '../../core/live.service';
 import { addDays, formatDay, formatWeekRange, today, weekStartOf } from '../../core/date-utils';
@@ -42,7 +42,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { EmergencyRequest } from '../day-off/emergency-request';
-import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded } from '../../core/schedule-pdf';
+import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded, shareFile } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
 import { guestRows, withGuests } from '../../core/schedule-guests';
@@ -148,7 +148,7 @@ interface StoreTeamMember {
 
 /** One group of the "who asked for their days off" strip. */
 interface RequestGroup {
-  key: 'yes' | 'regular' | 'no' | 'denied' | 'full';
+  key: 'yes' | 'given' | 'regular' | 'no' | 'denied' | 'full';
   title: string;
   icon: string;
   people: WeekRequestPerson[];
@@ -422,8 +422,15 @@ export class SchedulePage implements OnInit {
   protected readonly requestGroups = computed<RequestGroup[]>(() => {
     const rs = this.requestStatus();
     if (!rs || rs.total === 0) return [];
+    // "Requested" is only people who asked for a day themselves, with only the days they asked for. Someone whose
+    // day off was given by a manager (nothing asked) is listed apart.
+    const withDays = [...rs.others, ...rs.fewer];
+    const asked = withDays.filter((p) => (p.askedDates ?? p.dates).length > 0)
+      .map((p) => ({ ...p, dates: p.askedDates ?? p.dates }));
+    const given = withDays.filter((p) => (p.askedDates ?? p.dates).length === 0);
     const groups: RequestGroup[] = [
-      { key: 'yes', title: 'Requested', icon: 'bi-check-circle-fill', people: this.az([...rs.others, ...rs.fewer]) },
+      { key: 'yes', title: 'Requested', icon: 'bi-check-circle-fill', people: this.az(asked) },
+      { key: 'given', title: 'Given by manager', icon: 'bi-person-check-fill', people: this.az(given) },
       { key: 'regular', title: 'Regular day', icon: 'bi-arrow-repeat', people: this.az(rs.regular) },
       { key: 'no', title: 'Not requested', icon: 'bi-exclamation-circle-fill', people: this.az([...rs.missing, ...rs.reserved]) },
       { key: 'denied', title: 'Turned down', icon: 'bi-x-octagon-fill', people: this.az(rs.denied) },
@@ -565,16 +572,27 @@ export class SchedulePage implements OnInit {
   protected borrowEmployeeId: number | null = null;
   protected readonly borrowCandidates = signal<BorrowCandidate[]>([]);
   protected readonly borrowLoading = signal(false);
-  /** Candidates area by area; people who are off that day, or already covering elsewhere, can't be picked. */
-  protected readonly borrowGroups = computed(() => {
-    const groups = new Map<string, BorrowCandidate[]>();
-    // Universal floaters first: they're the people meant for this.
-    for (const c of this.borrowCandidates()) {
-      const key = c.universalFloater ? 'Universal floaters' : c.areaName;
-      groups.set(key, [...(groups.get(key) ?? []), c]);
-    }
-    return [...groups.entries()].map(([area, people]) => ({ area, people }));
+  /** Narrows the list: name, NTID or phone. */
+  protected readonly borrowSearch = signal('');
+  /** The people to pick from (those who can come that day first); someone off or covering elsewhere can't be picked. */
+  protected readonly borrowShown = computed(() => {
+    const q = this.borrowSearch();
+    return this.borrowCandidates().filter((c) => matchesPerson(q, c.employeeName, c.employeeCode, c.phone));
   });
+  protected readonly borrowAvailable = computed(() => this.borrowCandidates().filter((c) => this.canCome(c)).length);
+
+  /** Free to come that day: not off at home, not already covering another store. */
+  protected canCome(c: BorrowCandidate): boolean {
+    return c.available ?? (c.day !== 'OFF' && !c.alreadyBorrowed);
+  }
+
+  /** In a word, why someone can or can't come. */
+  protected borrowState(c: BorrowCandidate): string {
+    if (c.alreadyBorrowed) return 'Covering elsewhere';
+    if (c.day === 'OFF') return 'Off';
+    return 'Available';
+  }
+
   /** The days of the week still to come. */
   protected readonly borrowDays = computed(() => (this.schedule()?.dates ?? []).filter((d) => d >= today()));
 
@@ -585,6 +603,7 @@ export class SchedulePage implements OnInit {
     const gap = s.coverageGaps.find((g) => g.date >= today());
     this.borrowDate = gap?.date ?? this.borrowDays()[0] ?? s.dates[0];
     this.borrowStoreId = gap?.storeId ?? s.stores[0]?.id ?? null;
+    this.borrowSearch.set('');
     this.borrowOpen.set(true);
     this.loadBorrowCandidates();
   }
@@ -1009,12 +1028,12 @@ export class SchedulePage implements OnInit {
     ];
   });
 
-  /** Finds people on the grid by name or code; in the By store view, others are dimmed. */
+  /** Finds people on the grid by name, NTID or phone; in the By store view, others are dimmed. */
   protected readonly personSearch = signal('');
 
   protected isSearchMiss(row: EmployeeRow): boolean {
     const q = this.personSearch();
-    return q.trim() !== '' && !matchesSearch(q, row.employeeName, row.employeeCode);
+    return q.trim() !== '' && !matchesPerson(q, row.employeeName, row.employeeCode, row.phone);
   }
 
   protected readonly weekLabel = computed(() => formatWeekRange(this.weekStart()));
@@ -1407,6 +1426,36 @@ export class SchedulePage implements OnInit {
   /** A draft a manager builds by hand is shown (not the main schedule). */
   protected readonly isHandDraft = computed(() => this.tab() !== 'MAIN' && this.auth.canManage());
   protected readonly currentTab = computed(() => SCHEDULE_TABS.find((t) => t.kind === this.tab()) ?? SCHEDULE_TABS[0]);
+
+  /**
+   * Once the week is published there is one schedule for everyone: the other tabs go away and only it is shown. It
+   * stays that way while a published week is being changed (back in draft), so the changes are made, and marked, on
+   * the schedule people already saw. The tabs come back when the week is reset or deleted.
+   */
+  protected readonly oneView = computed(() => {
+    if (!this.auth.canManage()) return false;
+    if (this.tab() === 'MAIN' && this.schedule()?.status === 'PUBLISHED') return true;
+    const main = this.drafts().find((d) => d.kind === 'MAIN');
+    return !!main && (main.status === 'PUBLISHED' || !!main.everPublished);
+  });
+  /** Changing a week that was published before (it is a draft again until it's published). */
+  protected readonly editingPublished = computed(() => this.oneView() && this.schedule()?.status === 'DRAFT');
+
+  private readonly keepOneView = effect(() => {
+    if (this.oneView() && this.tab() !== 'MAIN') {
+      untracked(() => this.setTab('MAIN'));
+    }
+  });
+  /** Published, moved back to draft, reset: the tabs (or the single view) follow straight away. */
+  private readonly followStatus = effect(() => {
+    const s = this.schedule();
+    const key = s ? s.id + s.status : '';
+    if (key !== this.lastStatusKey) {
+      this.lastStatusKey = key;
+      untracked(() => this.loadDrafts());
+    }
+  });
+  private lastStatusKey = '';
 
   /** Main schedule, or the draft of the tab shown. */
   private fetchSchedule(areaId: number, week: string) {
@@ -1974,7 +2023,10 @@ export class SchedulePage implements OnInit {
     key: string; title: string; note: string; icon: string; tone: string; people: WeekRequestPerson[];
   }[] {
     const all = [
-      { key: 'requested', title: 'Requested', note: 'Asked for their days off', icon: 'bi-check2-circle', tone: 'green', people: rs.others },
+      { key: 'requested', title: 'Requested', note: 'Asked for their days off', icon: 'bi-check2-circle', tone: 'green',
+        people: rs.others.filter((p) => (p.askedDates ?? p.dates).length > 0).map((p) => ({ ...p, dates: p.askedDates ?? p.dates })) },
+      { key: 'given', title: 'Given by manager', note: 'A manager gave the day off', icon: 'bi-person-check', tone: 'blue',
+        people: rs.others.filter((p) => (p.askedDates ?? p.dates).length === 0) },
       { key: 'regular', title: 'Regular day off', note: 'Their usual day each week', icon: 'bi-arrow-repeat', tone: 'purple', people: rs.regular ?? [] },
       { key: 'fewer', title: 'Fewer days than usual', note: 'Asked for less than they normally take', icon: 'bi-dash-circle', tone: 'blue', people: rs.fewer },
       { key: 'missing', title: 'No request yet', note: 'The system picks for them at generate', icon: 'bi-hourglass-split', tone: 'red', people: rs.missing },
@@ -2140,13 +2192,16 @@ export class SchedulePage implements OnInit {
     if (
       s &&
       (await this.confirm.ask({
-        title: 'Move back to draft?',
-        message: 'Hidden from staff until you publish again.',
-        icon: 'bi-unlock',
-        confirmText: 'Move to draft',
+        title: 'Edit the published schedule?',
+        message: 'It goes back to draft. Staff can\'t see this week until you publish again.',
+        icon: 'bi-exclamation-triangle',
+        tone: 'danger',
+        notes: ['Every change you make is highlighted for everyone.'],
+        confirmText: 'Edit schedule',
+        cancelText: 'Keep it published',
       }))
     ) {
-      this.run(this.api.revertSchedule(s.id), 'Schedule moved back to draft.');
+      this.run(this.api.revertSchedule(s.id), 'Back to draft · publish again when you\'re done.');
     }
   }
 
@@ -2369,18 +2424,73 @@ export class SchedulePage implements OnInit {
    * Downloads one day of the tab on screen as a picture (team on the left, stores on the right), ready to post in
    * the group. Works on every tab, draft or published, so one day can go out before the whole week does.
    */
-  protected async downloadDayImage(dayIndex: number): Promise<void> {
+  protected readonly imageOpen = signal(false);
+  protected readonly imageDay = signal(0);
+  /** The picture of the day picked, to look at before sharing it. */
+  protected readonly imageUrl = signal<string | null>(null);
+  private imageBlob: Blob | null = null;
+
+  /** Opens the day picture on today (or the first day still to come). */
+  protected openDayImage(): void {
     const s = this.schedule();
-    if (!s || this.imageBusy()) {
-      return;
-    }
+    if (!s) return;
+    const i = s.dates.findIndex((d) => d >= today());
+    this.imageOpen.set(true);
+    void this.showDayImage(i < 0 ? 0 : i);
+  }
+
+  protected closeDayImage(): void {
+    this.imageOpen.set(false);
+    this.clearDayImage();
+  }
+
+  private clearDayImage(): void {
+    const url = this.imageUrl();
+    if (url) URL.revokeObjectURL(url);
+    this.imageUrl.set(null);
+    this.imageBlob = null;
+  }
+
+  /** Builds the picture of that day and shows it. */
+  protected async showDayImage(dayIndex: number): Promise<void> {
+    const s = this.schedule();
+    if (!s) return;
+    this.imageDay.set(dayIndex);
+    this.clearDayImage();
     this.imageBusy.set(true);
     try {
-      await downloadBlob(await buildDayImage(withGuests(s, dayIndex), dayIndex), dayImageName(s, dayIndex));
+      const blob = await buildDayImage(withGuests(s, dayIndex), dayIndex);
+      // Another day was tapped meanwhile: that one wins.
+      if (this.imageDay() !== dayIndex || !this.imageOpen()) return;
+      this.imageBlob = blob;
+      this.imageUrl.set(URL.createObjectURL(blob));
     } catch {
       this.toast.error("Couldn't create the image. Please try again.");
     } finally {
       this.imageBusy.set(false);
+    }
+  }
+
+  protected async downloadDayImage(): Promise<void> {
+    const s = this.schedule();
+    if (!s || !this.imageBlob) return;
+    await downloadBlob(this.imageBlob, dayImageName(s, this.imageDay()));
+  }
+
+  /** Opens the share sheet with the picture (WhatsApp, Messages…); where that isn't possible, downloads it. */
+  protected async shareDayImage(): Promise<void> {
+    const s = this.schedule();
+    if (!s || !this.imageBlob) return;
+    const name = dayImageName(s, this.imageDay());
+    const day = formatDay(s.dates[this.imageDay()], { weekday: 'long', month: 'short', day: 'numeric' });
+    try {
+      const result = await shareFile(this.imageBlob, name, `${s.areaName} · ${day}`);
+      if (result === 'unsupported') {
+        await downloadBlob(this.imageBlob, name);
+        this.toast.info("This browser can't share files directly, so the image was downloaded.");
+      }
+    } catch {
+      this.toast.error("Couldn't share the image. Try Download instead.");
     }
   }
 

@@ -15,7 +15,7 @@ import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { Pagination } from '../../shared/pagination';
 import { RULES, formatPhone } from '../../core/validation';
-import { matchesSearch, savePageSize, savedPageSize } from '../../core/paging';
+import { matchesPerson, matchesSearch, savePageSize, savedPageSize } from '../../core/paging';
 
 /** Weeks after the current one that people asking for themselves can reach (the server checks the same). */
 const SELF_SERVICE_WEEKS_AHEAD = 2;
@@ -115,7 +115,7 @@ export class DayOffPage implements OnInit {
   protected readonly formEmployeeChoices = computed(() => {
     const q = this.formSearch();
     const chosen = this.formEmployeeId();
-    return this.formEmployees().filter((e) => e.id === chosen || matchesSearch(q, e.fullName, e.employeeCode));
+    return this.formEmployees().filter((e) => e.id === chosen || matchesPerson(q, e.fullName, e.employeeCode, e.phone));
   });
   protected readonly formWeek = signal(addDays(weekStartOf(today()), 7));
   protected readonly formDays = signal<Set<string>>(new Set());
@@ -311,8 +311,9 @@ export class DayOffPage implements OnInit {
     // A holiday: every store is closed, so they're off already.
     if (this.closedDay(date)) return { css: 'is-closed', label: 'Stores closed · Off', icon: 'bi-shop' };
     const cur = this.currentOn(date);
-    if (cur && this.dropped().has(date)) return { css: 'is-dropped', label: 'Work', icon: 'bi-briefcase' };
-    if (this.formDays().has(date)) return { css: 'is-picked', label: cur ? 'Off' : 'New', icon: 'bi-check-lg' };
+    // A day they're giving up (their regular day too) is simply open again; the day tapped is simply selected.
+    if (cur && this.dropped().has(date)) return { css: 'is-open', label: 'Open', icon: '' };
+    if (this.formDays().has(date)) return { css: 'is-picked', label: 'Selected', icon: 'bi-check-lg' };
     if (cur) {
       // Held next to an emergency: not given yet, a manager or admin decides it.
       if (cur.request?.heldForEmergency && cur.request.status === 'PENDING') {

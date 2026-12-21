@@ -82,9 +82,9 @@
                 [attr.title]="tab() === 'MAIN' ? null : 'Staff see this tab as their schedule'">
           <i class="bi bi-send-check me-1"></i> Publish
         </button>
-      } @else {
+      } @else if (!oneView()) {
         <button type="button" class="btn btn-outline-secondary" [disabled]="working()" (click)="revert()">
-          <i class="bi bi-unlock me-1"></i> Revert to draft
+          <i class="bi bi-pencil-square me-1"></i> Edit schedule
         </button>
       }
       <!-- 3. Start again · Delete (this tab only) -->
@@ -115,23 +115,10 @@
         @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-pdf me-1"></i> }
         {{ isDraft() ? 'Download draft PDF' : 'Download PDF' }}
       </button>
-      <!-- One day of this tab as a picture for the group chat. The menu sits outside the scrolling toolbar on phones. -->
-      <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
-              data-bs-popper-config='{"strategy":"fixed"}' [disabled]="imageBusy()" title="Download one day as an image">
-        @if (imageBusy()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-image me-1"></i> }
-        Day image
+      <!-- One day of this tab as a picture for the group chat: pick the day, see it, share or download. -->
+      <button type="button" class="btn btn-outline-primary" (click)="openDayImage()" title="One day as an image">
+        <i class="bi bi-image me-1"></i> Day image
       </button>
-      <ul class="dropdown-menu dropdown-menu-end day-image-menu">
-        @for (d of imageDays(); track $index) {
-          <li>
-            <button type="button" class="dropdown-item" (click)="downloadDayImage($index)">
-              <span class="fw-semibold">{{ d.weekday }}</span>
-              <span class="text-muted-2 ms-2">{{ d.date }}</span>
-              <i class="bi bi-download ms-auto"></i>
-            </button>
-          </li>
-        }
-      </ul>
     }
     @if (schedule()?.status === 'PUBLISHED') {
       <button type="button" class="btn btn-outline-primary" [disabled]="pdfBusy() !== null" (click)="sharePdf()"
@@ -143,7 +130,28 @@
   </div>
 </div>
 
-@if (auth.canManage() && areas().length > 0) {
+@if (oneView()) {
+  <!-- Published (or a published week being changed): one schedule for everyone, no other tabs. -->
+  <div class="one-view" [class.is-editing]="editingPublished()" role="status">
+    <span class="one-view-icon"><i class="bi" [class]="editingPublished() ? 'bi-pencil-square' : 'bi-send-check-fill'"></i></span>
+    <div class="one-view-text">
+      @if (editingPublished()) {
+        <strong>Editing a published week</strong>
+        <span>Staff can't see it until you publish again · changes are highlighted</span>
+      } @else {
+        <strong>Published</strong>
+        <span>One schedule for everyone</span>
+      }
+    </div>
+    @if (canChange() && schedule(); as s) {
+      @if (s.status === 'PUBLISHED') {
+        <button type="button" class="btn btn-light border ms-auto" [disabled]="working()" (click)="revert()">
+          <i class="bi bi-pencil-square me-1"></i>Edit schedule
+        </button>
+      }
+    }
+  </div>
+} @else if (auth.canManage() && areas().length > 0) {
   <!-- Three ways to make the week: by the system, an empty draft, or a draft with only the days off. -->
   <div class="draft-tabs" role="tablist" aria-label="Which schedule to show">
     @for (t of tabs; track t.kind) {
@@ -942,7 +950,7 @@
       @if (s.rows.length > 5) {
         <div class="input-group input-group-sm grid-search">
           <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-          <input type="search" class="form-control" placeholder="Find person" autocomplete="off" aria-label="Find person"
+          <input type="search" class="form-control" placeholder="Name, NTID or phone" autocomplete="off" aria-label="Find person by name, NTID or phone"
                  [ngModel]="personSearch()" (ngModelChange)="personSearch.set($event)" />
         </div>
       }
@@ -1943,19 +1951,44 @@
         </button>
       }
     </div>
-    <label class="form-label" for="borrowWho">Person</label>
-    <select id="borrowWho" class="form-select" [(ngModel)]="borrowEmployeeId" [disabled]="borrowLoading()">
-      <option [ngValue]="null">{{ borrowLoading() ? 'Loading…' : borrowGroups().length ? 'Pick someone…' : 'Nobody in other areas' }}</option>
-      @for (g of borrowGroups(); track g.area) {
-        <optgroup [label]="g.area">
-          @for (c of g.people; track c.employeeId) {
-            <option [ngValue]="c.employeeId" [disabled]="c.day === 'OFF' || c.alreadyBorrowed">
-              {{ c.employeeName }}{{ c.universalFloater ? ' · ' + c.areaName : c.homeStoreName ? ' · ' + c.homeStoreName : '' }}{{ c.alreadyBorrowed ? ' (covering elsewhere)' : c.day === 'OFF' ? ' (off)' : c.day === 'WORK' ? ' (working)' : '' }}
-            </option>
-          }
-        </optgroup>
+    <div class="d-flex align-items-baseline mb-1">
+      <label class="form-label mb-0" for="borrowFind">Person</label>
+      @if (!borrowLoading()) { <span class="bw-count ms-auto">{{ borrowAvailable() }} available</span> }
+    </div>
+    <div class="input-group mb-2">
+      <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input id="borrowFind" type="search" class="form-control" placeholder="Name, NTID or phone" autocomplete="off"
+             [ngModel]="borrowSearch()" (ngModelChange)="borrowSearch.set($event)" />
+    </div>
+    <ul class="bw-list" role="listbox" aria-label="People in other areas">
+      @if (borrowLoading()) {
+        <li class="bw-empty"><span class="spinner-border spinner-border-sm"></span></li>
+      } @else {
+        @for (c of borrowShown(); track c.employeeId) {
+          <li>
+            <button type="button" role="option" class="bw-row" [class.active]="borrowEmployeeId === c.employeeId"
+                    [attr.aria-selected]="borrowEmployeeId === c.employeeId" [disabled]="!canCome(c)"
+                    (click)="borrowEmployeeId = c.employeeId">
+              <span class="bw-avatar">{{ initials(c.employeeName) }}</span>
+              <span class="bw-main">
+                <span class="bw-name">{{ c.employeeName }}@if (c.universalFloater) { <span class="bw-tag">Floater</span> }</span>
+                <span class="bw-meta">
+                  @if (c.employeeCode) { {{ c.employeeCode }} · }{{ c.areaName }}@if (c.homeStoreName) { · {{ c.homeStoreName }} }@if (c.phone) { · {{ formatPhone(c.phone) }} }
+                </span>
+              </span>
+              <span class="bw-state" [class.is-ok]="canCome(c)">
+                @if (borrowEmployeeId === c.employeeId) { <i class="bi bi-check-circle-fill"></i> }
+                {{ borrowState(c) }}
+              </span>
+            </button>
+          </li>
+        } @empty {
+          <li class="bw-empty">
+            {{ borrowCandidates().length ? 'Nobody matches' : 'Nobody in other areas' }}
+          </li>
+        }
       }
-    </select>
+    </ul>
     <div class="form-text">They leave their own store for that day.</div>
   }
   <ng-container modal-footer>
@@ -1971,3 +2004,34 @@
 @if (auth.selfService() && auth.user()?.worksShifts !== false) {
   <app-emergency-request />
 }
+
+<!-- One day as a picture: pick the day, look at it, then share or download. -->
+<app-modal [open]="imageOpen()" title="Day image" size="lg" (closed)="closeDayImage()">
+  @if (schedule(); as s) {
+    <div class="cr-days mb-3" role="radiogroup" aria-label="Day">
+      @for (d of s.dates; track d; let i = $index) {
+        <button type="button" role="radio" [attr.aria-checked]="imageDay() === i" [class.active]="imageDay() === i"
+                (click)="showDayImage(i)">
+          <span class="cr-wd">{{ format(d, { weekday: 'short' }) }}</span>
+          <span class="cr-dn">{{ format(d, { day: 'numeric' }) }}</span>
+        </button>
+      }
+    </div>
+    <div class="day-image-view">
+      @if (imageUrl(); as url) {
+        <img [src]="url" [alt]="'Schedule for ' + format(s.dates[imageDay()], { weekday: 'long', month: 'short', day: 'numeric' })" />
+      } @else {
+        <div class="day-image-wait"><span class="spinner-border text-primary"></span></div>
+      }
+    </div>
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="closeDayImage()">Close</button>
+    <button type="button" class="btn btn-outline-primary text-nowrap" [disabled]="!imageUrl()" (click)="downloadDayImage()">
+      <i class="bi bi-download me-1"></i>Download
+    </button>
+    <button type="button" class="btn btn-primary text-nowrap" [disabled]="!imageUrl()" (click)="shareDayImage()">
+      <i class="bi bi-share me-1"></i>Share
+    </button>
+  </ng-container>
+</app-modal>

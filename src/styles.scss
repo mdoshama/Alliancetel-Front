@@ -10281,6 +10281,7 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
   box-shadow: var(--at-shadow);
 
   .is-yes { --rq: var(--at-green); }
+  .is-given { --rq: var(--at-primary); }
   .is-regular { --rq: #5e5ce6; }
   .is-no { --rq: var(--at-red); }
   .is-denied { --rq: var(--at-orange); }
@@ -10674,4 +10675,205 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 .store-board {
   user-select: none;
   -webkit-user-select: none;
+}
+
+
+/* =============================================================================================
+   Weekly schedule: bringing someone in from another area (search by name, NTID or phone)
+   ============================================================================================= */
+.bw-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--at-green);
+}
+
+.bw-list {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 17rem;
+  margin: 0 0 0.5rem;
+  padding: 0.3rem;
+  border-radius: 12px;
+  background: var(--at-fill-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bw-empty {
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+  color: var(--at-muted);
+  font-size: 0.85rem;
+}
+
+.bw-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.45rem 0.65rem;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--at-label);
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+
+  &:not(:disabled):hover {
+    border-color: rgba(var(--at-primary-rgb), 0.35);
+  }
+
+  &.active {
+    border-color: var(--at-primary);
+    background: rgba(var(--at-primary-rgb), 0.06);
+    box-shadow: 0 0 0 3px rgba(var(--at-primary-rgb), 0.12);
+  }
+
+  &:disabled {
+    background: transparent;
+    opacity: 0.55;
+  }
+}
+
+.bw-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: rgba(var(--at-primary-rgb), 0.1);
+  color: var(--at-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.bw-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.bw-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bw-tag {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(94, 92, 230, 0.12);
+  color: #5e5ce6;
+  font-size: 0.66rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.bw-meta {
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-state {
+  flex-shrink: 0;
+  color: var(--at-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-ok {
+    color: var(--at-green);
+  }
+}
+
+
+/* =============================================================================================
+   Weekly schedule: one view once the week is published, and the day picture to look at
+   ============================================================================================= */
+.one-view {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--at-hairline);
+  border-radius: var(--at-radius);
+  background: #fff;
+  box-shadow: var(--at-shadow);
+
+  &.is-editing {
+    border-color: rgba(255, 149, 0, 0.45);
+    background: rgba(255, 149, 0, 0.06);
+
+    .one-view-icon {
+      background: rgba(255, 149, 0, 0.16);
+      color: var(--at-orange);
+    }
+  }
+}
+
+.one-view-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 12px;
+  background: rgba(var(--at-green-rgb), 0.12);
+  color: var(--at-green);
+  font-size: 1.15rem;
+}
+
+.one-view-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+
+  strong {
+    font-size: 0.98rem;
+  }
+
+  span {
+    color: var(--at-muted);
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .one-view {
+    flex-wrap: wrap;
+
+    .btn {
+      width: 100%;
+      margin-left: 0 !important;
+    }
+  }
+}
+
+.day-image-view {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  padding: 0.5rem;
+  border-radius: 12px;
+  background: var(--at-fill-2);
+
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    box-shadow: var(--at-shadow);
+  }
+}
+
+.day-image-wait {
+  padding: 3rem 0;
 }

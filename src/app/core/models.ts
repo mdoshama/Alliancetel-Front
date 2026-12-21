@@ -14,6 +14,8 @@ export interface DraftSummary {
   updatedAt: string;
   /** Saved (or published) at least once. */
   saved?: boolean;
+  /** Published at least once (even if it is a draft again now, to be changed). */
+  everPublished?: boolean;
 }
 export type ScheduleStatus = 'DRAFT' | 'PUBLISHED';
 export type StoreRole = 'PRIMARY' | 'SECONDARY' | 'FLOATER';
@@ -239,6 +241,8 @@ export interface WeekRequestPerson {
   daysOffAsked: number;
   /** Their phone (international form), so a manager can call people who haven't picked. */
   phone?: string | null;
+  /** Only the days they asked for themselves (not a regular day, a day the system picked or one a manager gave). */
+  askedDates?: string[];
 }
 
 /** How a direct message went out: the ways it was sent and the ones that couldn't, with why. */
@@ -724,6 +728,8 @@ export interface EmployeeRow {
   storeless?: boolean;
   /** A universal floater: can be brought to any area's stores for a day. */
   universalFloater?: boolean;
+  /** Their phone, to find someone by it (managers and admins only). */
+  phone?: string | null;
 }
 
 export interface Schedule {
@@ -783,6 +789,11 @@ export interface BorrowCandidate {
   alreadyBorrowed: boolean;
   /** A universal floater: any manager of the area can bring them in. */
   universalFloater?: boolean;
+  /** NTID and phone, to find them by either. */
+  employeeCode?: string | null;
+  phone?: string | null;
+  /** Free to come that day: not off, not covering elsewhere. */
+  available?: boolean;
 }
 
 export interface ScheduleVisitor {

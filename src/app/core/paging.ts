@@ -74,3 +74,14 @@ export function matchesSearch(query: string, ...fields: (string | null | undefin
   const haystack = fields.map(normalize).join(' ');
   return words.every((w) => haystack.includes(w));
 }
+
+/**
+ * Finds a person by name, NTID or phone. A phone can be typed any way ("619 555 0101", "(619) 555-0101", the last
+ * four digits): only its digits are compared.
+ */
+export function matchesPerson(query: string, name: string | null | undefined, code: string | null | undefined,
+    phone: string | null | undefined): boolean {
+  if (matchesSearch(query, name, code, phone)) return true;
+  const digits = query.replace(/\D/g, '');
+  return digits.length >= 3 && /^[\d\s()+.-]+$/.test(query.trim()) && (phone ?? '').replace(/\D/g, '').includes(digits);
+}

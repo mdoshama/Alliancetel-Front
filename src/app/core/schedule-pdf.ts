@@ -616,6 +616,27 @@ export async function sharePdf(blob: Blob, fileName: string, title: string): Pro
   }
 }
 
+/** Like {@link sharePdf}, for any file (e.g. one day of the schedule as a picture). */
+export async function shareFile(blob: Blob, fileName: string, title: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  if (isNativeApp()) {
+    return nativeSharePdf(blob, fileName, title);
+  }
+  const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
+  const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+  if (!nav.share || !nav.canShare?.({ files: [file] })) {
+    return 'unsupported';
+  }
+  try {
+    await nav.share({ files: [file], title });
+    return 'shared';
+  } catch (e) {
+    if ((e as DOMException)?.name === 'AbortError') {
+      return 'cancelled';
+    }
+    throw e;
+  }
+}
+
 /** iOS / Android app: write the PDF to the app's cache folder and open the native share sheet with it. */
 async function nativeSharePdf(blob: Blob, fileName: string, title: string): Promise<'shared' | 'cancelled'> {
   // Loaded only in the app, so the website doesn't download these plugins.

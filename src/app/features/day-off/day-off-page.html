@@ -450,7 +450,7 @@
     @if (formEmployees().length > 8) {
       <div class="input-group input-group-sm mb-1">
         <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-        <input id="nEmployeeSearch" type="search" class="form-control" placeholder="Find by name or NTID"
+        <input id="nEmployeeSearch" type="search" class="form-control" placeholder="Name, NTID or phone"
                [ngModel]="formSearch()" (ngModelChange)="formSearch.set($event)" autocomplete="off" aria-label="Find employee" />
       </div>
     }
