@@ -201,7 +201,8 @@
                 @for (p of g.people; track p.employeeId) {
                   <span class="rq-chip" [attr.title]="p.name + (p.homeStoreName ? ' · ' + p.homeStoreName : '')">
                     <span class="rq-name">{{ shortName(p.name) }}</span>
-                    @if (g.key !== 'no' && g.key !== 'full' && p.dates.length) { <span class="rq-days">{{ dayLabels(p.dates) }}</span> }
+                    @if (g.key === 'no' && holidayPeople().has(p.employeeId)) { <span class="rq-days is-holiday"><i class="bi bi-shop"></i> Holiday</span> }
+                    @else if (g.key !== 'no' && g.key !== 'full' && p.dates.length) { <span class="rq-days">{{ dayLabels(p.dates) }}</span> }
                   </span>
                 }
               </div>
@@ -1041,6 +1042,7 @@
                           [class.is-over]="t.placed > t.row.expectedWorkDays"
                           [class.is-picked]="teamPick()?.employeeId === t.row.employeeId"
                           draggable="true" (dragstart)="onTeamDragStart($event, t.row)" (dragend)="onTeamDragEnd()"
+                          (touchstart)="onNameTouch($event, t.row, 'hold')"
                           (click)="pickFromTeam(t.row)" [attr.aria-pressed]="teamPick()?.employeeId === t.row.employeeId"
                           [attr.title]="t.placed < t.row.expectedWorkDays ? (t.row.expectedWorkDays - t.placed) + ' more day(s) to place' : 'All days placed'">
                     <span class="tc-name">{{ shortName(t.row.employeeName) }}</span>
@@ -1053,7 +1055,7 @@
         </div>
       }
       <div class="table-responsive">
-        <table class="table store-board">
+        <table class="table store-board" [class.teams-open]="storeTeamsOpen()">
           <thead>
             <tr>
               <th>Store</th>
@@ -1082,43 +1084,14 @@
                       <div class="fw-semibold"><span class="store-dot me-1" [style.--store-color]="st.color"></span>{{ st.name }}</div>
                       <div class="small text-muted-2">{{ st.min > 0 ? 'Needs ' + st.min + ' a day' : 'No minimum' }}</div>
                       @if (st.exceptions) { <div class="small text-muted-2">{{ st.exceptions }}</div> }
-                      @if (st.team.length) {
-                        <!-- Who is open to work here, with their days this week (working / days they work). -->
-                        <button type="button" class="sb-team-toggle" (click)="$event.stopPropagation(); toggleStoreTeams()"
-                                [attr.aria-expanded]="storeTeamsOpen()" title="Who can work at this store">
-                          <i class="bi bi-people-fill"></i>Can work here · {{ st.team.length }}
-                          <i class="bi" [class.bi-chevron-up]="storeTeamsOpen()" [class.bi-chevron-down]="!storeTeamsOpen()"></i>
-                        </button>
-                        @if (storeTeamsOpen()) {
-                          <ul class="sb-team">
-                            @for (m of st.team; track m.row.employeeId) {
-                              <li class="sb-team-row" [class.is-short]="m.working < m.row.expectedWorkDays"
-                                  [class.is-over]="m.working > m.row.expectedWorkDays" [class.is-dim]="isSearchMiss(m.row)"
-                                  [class.is-draggable]="teamDraggable()" [class.is-picked]="teamPick()?.employeeId === m.row.employeeId"
-                                  [attr.draggable]="teamDraggable() ? 'true' : null"
-                                  (dragstart)="teamDraggable() && onTeamDragStart($event, m.row)" (dragend)="onTeamDragEnd()"
-                                  (click)="$event.stopPropagation(); teamDraggable() && pickFromTeam(m.row)"
-                                  [attr.title]="m.row.employeeName + ' · working ' + m.working + ' of ' + m.row.expectedWorkDays + ' days · ' + m.here + ' here'">
-                                <span class="tc-role role-{{ m.role }}">{{ m.role[0] }}</span>
-                                <span class="sb-team-name">{{ shortName(m.row.employeeName) }}</span>
-                                <span class="sb-team-count">{{ m.working }}/{{ m.row.expectedWorkDays }}</span>
-                              </li>
-                            }
-                          </ul>
-                        }
-                      }
+                      <ng-container *ngTemplateOutlet="storeTeam; context: { $implicit: st }" />
                     </div>
                     <!-- Phones: the store's name in its color, in a narrow column so the week gets the room. -->
                     <div class="sb-compact" [style.--store-color]="st.color" [attr.title]="st.name">
                       <span class="sb-code">{{ st.name }}</span>
                       @if (st.min > 0) { <span class="sb-min">min {{ st.min }}</span> }
-                      @if (st.team.length) {
-                        <!-- Phones: who can work here opens as a sheet (the column is too narrow for the list). -->
-                        <button type="button" class="sb-team-open" (click)="$event.stopPropagation(); storeTeamSheet.set(st.storeId)"
-                                [attr.aria-label]="'Who can work at ' + st.name">
-                          <i class="bi bi-people-fill"></i>{{ st.team.length }}
-                        </button>
-                      }
+                      <!-- Phones: the same list as on a computer, under the store's name. -->
+                      <ng-container *ngTemplateOutlet="storeTeam; context: { $implicit: st }" />
                     </div>
                   } @else {
                     <div class="sb-full">
@@ -1136,6 +1109,7 @@
                       (dragover)="onDragOver($event, 'ss' + st.storeId + '-' + i, canDropOnStoreCell(st.storeId, i))"
                       (dragleave)="onDragLeave('ss' + st.storeId + '-' + i, $event)"
                       (drop)="onDropOnStoreCell($event, st.storeId, i)"
+                      [attr.data-drop]="st.storeId !== null ? 'store' : null" [attr.data-store]="st.storeId" [attr.data-day]="i"
                       [class.is-target]="!!teamPick() && st.storeId !== null" (click)="tapCell(i, st.storeId)">
                     @if (st.storeId !== null) {
                       <div class="sb-cell-head">
@@ -1184,7 +1158,7 @@
                     [class.drop-hover]="dropKey() === 'so' + i"
                     (dragover)="onDragOver($event, 'so' + i, canDropOnOff(i))"
                     (dragleave)="onDragLeave('so' + i, $event)"
-                    (drop)="onDropOnOff($event, i)"
+                    (drop)="onDropOnOff($event, i)" data-drop="off" [attr.data-day]="i"
                     [class.is-target]="!!teamPick()" (click)="tapCell(i, null, true)">
                   @for (p of list; track p.row.employeeId) {
                     <ng-container *ngTemplateOutlet="personChip; context: { $implicit: p }" />
@@ -1211,6 +1185,36 @@
         </table>
       </div>
 
+      <!-- Who can work at a store, with their days this week (working / days they work): under the store's name. -->
+      <ng-template #storeTeam let-st>
+        @if (st.team.length) {
+          <!-- Who is open to work here, with their days this week (working / days they work). -->
+          <button type="button" class="sb-team-toggle" (click)="$event.stopPropagation(); toggleStoreTeams()"
+                  [attr.aria-expanded]="storeTeamsOpen()" title="Who can work at this store">
+            <i class="bi bi-people-fill"></i>Can work here · {{ st.team.length }}
+            <i class="bi" [class.bi-chevron-up]="storeTeamsOpen()" [class.bi-chevron-down]="!storeTeamsOpen()"></i>
+          </button>
+          @if (storeTeamsOpen()) {
+            <ul class="sb-team">
+              @for (m of st.team; track m.row.employeeId) {
+                <li class="sb-team-row" [class.is-short]="m.working < m.row.expectedWorkDays"
+                    [class.is-over]="m.working > m.row.expectedWorkDays" [class.is-dim]="isSearchMiss(m.row)"
+                    [class.is-draggable]="teamDraggable()" [class.is-picked]="teamPick()?.employeeId === m.row.employeeId"
+                    [attr.draggable]="teamDraggable() ? 'true' : null"
+                    (dragstart)="teamDraggable() && onTeamDragStart($event, m.row)" (dragend)="onTeamDragEnd()"
+                    (touchstart)="onNameTouch($event, m.row, 'hold')"
+                    (click)="$event.stopPropagation(); teamDraggable() && pickFromTeam(m.row)"
+                    [attr.title]="m.row.employeeName + ' · working ' + m.working + ' of ' + m.row.expectedWorkDays + ' days · ' + m.here + ' here'">
+                  <span class="tc-role role-{{ m.role }}">{{ m.role[0] }}</span>
+                  <span class="sb-team-name">{{ shortName(m.row.employeeName) }}</span>
+                  <span class="sb-team-count">{{ m.working }}/{{ m.row.expectedWorkDays }}</span>
+                </li>
+              }
+            </ul>
+          }
+        }
+      </ng-template>
+
       <ng-template #personChip let-p>
         <button type="button" class="sb-person" [class.is-off]="p.cell.type !== 'WORK' && p.cell.type !== 'UNSET'"
                 [class.is-blank]="p.cell.type === 'UNSET'" [class.is-dim]="isSearchMiss(p.row)"
@@ -1223,6 +1227,7 @@
                 [style.--store-color]="storeColor(p.row.homeStoreId)"
                 [attr.draggable]="canDrag(p.cell) ? 'true' : null"
                 (dragstart)="onDragStart($event, p.row, p.dayIndex)" (dragend)="onDragEnd()"
+                (touchstart)="onChipTouch($event, p.row, p.dayIndex)"
                 (dragover)="onPersonDragOver($event, p.row, p.dayIndex)"
                 (drop)="onPersonDrop($event, p.row, p.dayIndex)"
                 [disabled]="!teamPick() && (!canOpen(p.row, p.cell) || working())" (click)="onChipClick($event, p.row, p.dayIndex)"
@@ -2040,32 +2045,6 @@
     <button type="button" class="btn btn-primary text-nowrap" [disabled]="!imageUrl()" (click)="shareDayImage()">
       <i class="bi bi-share me-1"></i>Share
     </button>
-  </ng-container>
-</app-modal>
-
-<!-- Phones: who can work at a store, with their days this week. Tap a name, then tap a day to place them. -->
-<app-modal [open]="!!storeTeamShown()" [title]="'Can work at ' + (storeTeamShown()?.name ?? '')" (closed)="storeTeamSheet.set(null)">
-  @if (storeTeamShown(); as st) {
-    <ul class="st-sheet">
-      @for (m of st.team; track m.row.employeeId) {
-        <li>
-          <button type="button" class="st-sheet-row" [class.is-short]="m.working < m.row.expectedWorkDays"
-                  [class.is-over]="m.working > m.row.expectedWorkDays" [disabled]="!teamDraggable()"
-                  (click)="pickFromStoreSheet(m.row)">
-            <span class="tc-role role-{{ m.role }}">{{ m.role[0] }}</span>
-            <span class="st-sheet-main">
-              <span class="st-sheet-name">{{ m.row.employeeName }}</span>
-              <span class="st-sheet-meta">{{ m.role === 'PRIMARY' ? 'Primary' : m.role === 'SECONDARY' ? 'Secondary' : 'Floater' }} · {{ m.here }} {{ m.here === 1 ? 'day' : 'days' }} here</span>
-            </span>
-            <span class="st-sheet-count">{{ m.working }}/{{ m.row.expectedWorkDays }}</span>
-          </button>
-        </li>
-      }
-    </ul>
-    @if (teamDraggable()) { <p class="st-sheet-hint">Tap a name, then tap a day</p> }
-  }
-  <ng-container modal-footer>
-    <button type="button" class="btn btn-light" (click)="storeTeamSheet.set(null)">Close</button>
   </ng-container>
 </app-modal>
 

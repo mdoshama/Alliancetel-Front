@@ -10882,86 +10882,33 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 /* =============================================================================================
    By store on phones: who can work at a store, as a sheet opened from the store's column
    ============================================================================================= */
-.sb-team-open {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  width: 100%;
-  min-height: 1.9rem;
-  padding: 0.15rem 0.3rem;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(var(--at-primary-rgb), 0.1);
-  color: var(--at-primary);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
 
-.st-sheet {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.st-sheet-row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  min-height: 3.1rem;
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: 12px;
-  background: var(--at-fill-2);
-  color: var(--at-label);
-  text-align: left;
-
-  &:not(:disabled):active {
-    background: var(--at-fill);
-  }
-
-  &:disabled {
-    opacity: 1;
-  }
-
-  &.is-short .st-sheet-count { color: var(--at-orange); }
-  &.is-over .st-sheet-count { color: var(--at-red); }
-}
-
-.st-sheet-main {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.st-sheet-name {
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.st-sheet-meta {
-  color: var(--at-muted);
-  font-size: 0.76rem;
-}
-
-.st-sheet-count {
-  flex-shrink: 0;
-  color: var(--at-green);
+/* The name under the finger while it's dragged. */
+.touch-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2000;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  background: var(--at-primary);
+  color: #fff;
   font-size: 0.95rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(var(--at-primary-rgb), 0.45);
+  pointer-events: none;
+  will-change: transform;
 }
 
-.st-sheet-hint {
-  margin: 0.75rem 0 0;
-  text-align: center;
-  color: var(--at-muted);
-  font-size: 0.82rem;
+/* Names that can be dragged with a finger: no text selection or press-and-hold menu getting in the way. */
+.sb-person,
+.team-chip,
+.sb-team-row.is-draggable {
+  -webkit-touch-callout: none;
 }
+
 
 /* Someone picked, waiting for a day: a small bar that stays in view, with a way out. */
 .pick-bar {
@@ -10993,4 +10940,54 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
   font-size: 0.75rem;
+}
+
+
+/* By store on phones: the same "Can work here" list as on a computer, under the store's name. The store column gets
+   a little wider while the lists are open, so a name and its days fit. */
+@media (max-width: 767.98px) {
+  .store-board .sb-compact {
+    .sb-team-toggle {
+      justify-content: center;
+      width: 100%;
+      margin-top: 0.15rem;
+      min-height: 1.6rem;
+      font-size: 0.66rem;
+    }
+
+    .sb-team {
+      width: 100%;
+      margin-top: 0.1rem;
+    }
+
+    .sb-team-row {
+      gap: 0.25rem;
+      min-height: 2rem;
+      padding: 0.2rem 0.3rem;
+      font-size: 0.7rem;
+
+      .tc-role {
+        width: 15px;
+        height: 15px;
+        font-size: 0.58rem;
+      }
+
+      .sb-team-count {
+        font-size: 0.66rem;
+      }
+    }
+  }
+
+  .store-board.teams-open {
+    th:first-child,
+    td:first-child {
+      width: 136px;
+      min-width: 136px;
+      max-width: 136px;
+    }
+  }
+}
+
+.rq-days.is-holiday {
+  color: var(--at-primary);
 }

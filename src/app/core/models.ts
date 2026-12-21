@@ -303,6 +303,8 @@ export interface WeekRequestStatus {
   fullWeek: WeekRequestPerson[];
   /** Get their regular day(s) off this week (nothing else asked for). */
   regular?: WeekRequestPerson[];
+  /** Nothing to ask for this week: the day every store is closed (a holiday) is their day off. */
+  holidayOnly?: WeekRequestPerson[];
 }
 
 export interface WeekCapacity {

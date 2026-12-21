@@ -408,19 +408,184 @@ export class SchedulePage implements OnInit {
     return out.sort((a, b) => order[a.role] - order[b.role] || a.row.employeeName.localeCompare(b.row.employeeName));
   }
 
-  /** Phones: the store whose "can work here" list is open as a sheet. */
-  protected readonly storeTeamSheet = signal<number | null>(null);
-  protected readonly storeTeamShown = computed(() => {
-    const id = this.storeTeamSheet();
-    return id === null ? null : this.storeView().stores.find((s) => s.storeId === id) ?? null;
-  });
+  // ---------- Dragging with a finger (phones and tablets) ----------
+  // Browsers don't drag-and-drop on touch screens, so a finger drag is followed by hand: the name lifts off as a
+  // small tag under the finger, the day boxes it can go to light up, and letting go drops it there. From the tray
+  // at the bottom a name is dragged straight up; a name on the board (or in a list) is pressed for a moment first,
+  // so scrolling still works.
 
-  /** Picks the person from the sheet: it closes, and the next tap on a day places them there. */
-  protected pickFromStoreSheet(row: EmployeeRow): void {
+  private touchDrag: {
+    team?: EmployeeRow;
+    cell?: { row: EmployeeRow; dayIndex: number };
+    label: string;
+    mode: 'now' | 'hold';
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+    timer?: ReturnType<typeof setTimeout>;
+    scroll?: ReturnType<typeof setInterval>;
+    ghost?: HTMLElement;
+    /** The finger has been clear of the top / bottom edge since the drag began (only then does that edge scroll). */
+    armedUp?: boolean;
+    armedDown?: boolean;
+  } | null = null;
+  /** A finger is dragging a name: the tray and bars step back so the board is clear. */
+  protected readonly fingerDragging = signal(false);
+
+  private readonly onTouchMove = (ev: TouchEvent): void => this.touchMove(ev);
+  private readonly onTouchEnd = (ev: TouchEvent): void => this.touchEnd(ev);
+
+  /** A finger went down on a name from a list ("now": drag straight away, upwards; "hold": press a moment first). */
+  protected onNameTouch(event: TouchEvent, row: EmployeeRow, mode: 'now' | 'hold'): void {
     if (!this.teamDraggable()) return;
-    this.teamPick.set(row);
-    this.storeTeamSheet.set(null);
+    this.startTouch(event, { team: row, label: this.shortName(row.employeeName), mode });
   }
+
+  /** A finger went down on a name placed in a day box: press a moment, then drag it to another box. */
+  protected onChipTouch(event: TouchEvent, row: EmployeeRow, dayIndex: number): void {
+    if (this.teamPick() || !this.canDrag(row.days[dayIndex])) return;
+    this.startTouch(event, { cell: { row, dayIndex }, label: this.shortName(row.employeeName), mode: 'hold' });
+  }
+
+  private startTouch(event: TouchEvent, src: { team?: EmployeeRow; cell?: { row: EmployeeRow; dayIndex: number }; label: string; mode: 'now' | 'hold' }): void {
+    if (event.touches.length !== 1 || this.working()) return;
+    this.endTouch();
+    const t = event.touches[0];
+    this.touchDrag = { ...src, startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY, active: false };
+    document.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    document.addEventListener('touchend', this.onTouchEnd, { passive: false });
+    document.addEventListener('touchcancel', this.onTouchEnd, { passive: false });
+    if (src.mode === 'hold') {
+      this.touchDrag.timer = setTimeout(() => this.liftOff(), 260);
+    }
+  }
+
+  /** The drag really starts: the name lifts off and the boxes it can go to light up. */
+  private liftOff(): void {
+    const d = this.touchDrag;
+    if (!d || d.active) return;
+    d.active = true;
+    this.teamPick.set(null);
+    if (d.team) this.teamDrag.set(d.team);
+    else if (d.cell) this.drag.set(d.cell);
+    this.fingerDragging.set(true);
+    const ghost = document.createElement('div');
+    ghost.className = 'touch-ghost';
+    ghost.textContent = d.label;
+    document.body.appendChild(ghost);
+    d.ghost = ghost;
+    this.placeGhost();
+    try {
+      navigator.vibrate?.(12);
+    } catch {
+      // No vibration on this device.
+    }
+    // Near an edge, the page (or the week table) follows the finger.
+    d.scroll = setInterval(() => this.touchAutoScroll(), 40);
+  }
+
+  private placeGhost(): void {
+    const d = this.touchDrag;
+    if (d?.ghost) d.ghost.style.transform = `translate(${d.x}px, ${d.y}px) translate(-50%, -125%)`;
+  }
+
+  private touchMove(ev: TouchEvent): void {
+    const d = this.touchDrag;
+    const t = ev.touches[0];
+    if (!d || !t) return;
+    d.x = t.clientX;
+    d.y = t.clientY;
+    if (!d.active) {
+      const dx = d.x - d.startX;
+      const dy = d.y - d.startY;
+      if (Math.hypot(dx, dy) < 8) return;
+      if (d.mode === 'now' && Math.abs(dy) >= Math.abs(dx)) {
+        this.liftOff();
+      } else {
+        // Sideways in the tray, or moving before the press took: that's scrolling.
+        this.endTouch();
+        return;
+      }
+    }
+    ev.preventDefault();
+    this.placeGhost();
+    this.dropKey.set(this.touchTarget()?.key ?? null);
+  }
+
+  /** The day box under the finger that would take the drop, if any. */
+  private touchTarget(): { key: string; kind: 'store' | 'off'; storeId: number | null; day: number } | null {
+    const d = this.touchDrag;
+    if (!d) return null;
+    const el = document.elementFromPoint(d.x, d.y)?.closest<HTMLElement>('[data-drop]');
+    if (!el) return null;
+    const day = Number(el.dataset['day']);
+    if (el.dataset['drop'] === 'off') {
+      return this.canDropOnOff(day) ? { key: 'so' + day, kind: 'off', storeId: null, day } : null;
+    }
+    const storeId = Number(el.dataset['store']);
+    return this.canDropOnStoreCell(storeId, day) ? { key: 'ss' + storeId + '-' + day, kind: 'store', storeId, day } : null;
+  }
+
+  private touchAutoScroll(): void {
+    const d = this.touchDrag;
+    if (!d?.active) return;
+    const edge = 70;
+    const step = 14;
+    // A drag that starts at an edge (the tray is at the bottom) doesn't scroll until the finger has left that edge.
+    const top = d.y < edge + 60;
+    const bottom = d.y > window.innerHeight - edge;
+    if (!top) d.armedUp = true;
+    if (!bottom) d.armedDown = true;
+    if (top && d.armedUp) window.scrollBy(0, -step);
+    else if (bottom && d.armedDown) window.scrollBy(0, step);
+    const table = document.querySelector<HTMLElement>('.store-board')?.closest<HTMLElement>('.table-responsive');
+    if (table) {
+      const r = table.getBoundingClientRect();
+      if (d.y > r.top && d.y < r.bottom) {
+        const first = table.querySelector('th:first-child')?.getBoundingClientRect().width ?? 0;
+        if (d.x < r.left + first + 28) table.scrollLeft -= step;
+        else if (d.x > r.right - 36) table.scrollLeft += step;
+      }
+    }
+    this.dropKey.set(this.touchTarget()?.key ?? null);
+  }
+
+  private touchEnd(ev: TouchEvent): void {
+    const d = this.touchDrag;
+    if (!d) return;
+    const target = d.active && ev.type === 'touchend' ? this.touchTarget() : null;
+    const wasActive = d.active;
+    if (wasActive && ev.cancelable) ev.preventDefault(); // no tap after a drag
+    this.endTouch(!!target);
+    if (target?.kind === 'store') void this.dropOnStoreCell(target.storeId, target.day);
+    else if (target?.kind === 'off') void this.dropOnOff(target.day);
+  }
+
+  /** Puts everything back. With a drop coming, what's being dragged is left for it to read (it clears it itself). */
+  private endTouch(dropComing = false): void {
+    const d = this.touchDrag;
+    document.removeEventListener('touchmove', this.onTouchMove);
+    document.removeEventListener('touchend', this.onTouchEnd);
+    document.removeEventListener('touchcancel', this.onTouchEnd);
+    if (!d) return;
+    clearTimeout(d.timer);
+    clearInterval(d.scroll);
+    d.ghost?.remove();
+    this.touchDrag = null;
+    this.fingerDragging.set(false);
+    if (d.active && !dropComing) {
+      this.onTeamDragEnd();
+      this.onDragEnd();
+    }
+    this.dropKey.set(null);
+  }
+
+  /** Their day off this week is the holiday (nothing to ask for): said on their name in "Not requested". */
+  protected readonly holidayPeople = computed(
+    () => new Set((this.requestStatus()?.holidayOnly ?? []).map((p) => p.employeeId)),
+  );
 
   /**
    * A tap on a name in a day box: opens that day to edit. With someone picked, the tap is for the box instead (it
@@ -456,7 +621,9 @@ export class SchedulePage implements OnInit {
       { key: 'yes', title: 'Requested', icon: 'bi-check-circle-fill', people: this.az(asked) },
       { key: 'given', title: 'Given by manager', icon: 'bi-person-check-fill', people: this.az(given) },
       { key: 'regular', title: 'Regular day', icon: 'bi-arrow-repeat', people: this.az(rs.regular) },
-      { key: 'no', title: 'Not requested', icon: 'bi-exclamation-circle-fill', people: this.az([...rs.missing, ...rs.reserved]) },
+      // Everyone who hasn't asked, including people whose day off this week is the holiday (marked as such).
+      { key: 'no', title: 'Not requested', icon: 'bi-exclamation-circle-fill',
+        people: this.az([...rs.missing, ...rs.reserved, ...(rs.holidayOnly ?? [])]) },
       { key: 'denied', title: 'Turned down', icon: 'bi-x-octagon-fill', people: this.az(rs.denied) },
       { key: 'full', title: 'All 7 days', icon: 'bi-calendar-week', people: this.az(rs.fullWeek) },
     ];
@@ -839,6 +1006,11 @@ export class SchedulePage implements OnInit {
 
   protected async onDropOnStoreCell(event: DragEvent, storeId: number | null, dayIndex: number): Promise<void> {
     event.preventDefault();
+    await this.dropOnStoreCell(storeId, dayIndex);
+  }
+
+  /** What was being dragged (a name from a list, or a placed day) lands on that store's day. */
+  private async dropOnStoreCell(storeId: number | null, dayIndex: number): Promise<void> {
     const t = this.teamDrag();
     if (t) {
       const ok = this.canDropOnStoreCell(storeId, dayIndex);
@@ -858,6 +1030,11 @@ export class SchedulePage implements OnInit {
 
   protected async onDropOnOff(event: DragEvent, dayIndex: number): Promise<void> {
     event.preventDefault();
+    await this.dropOnOff(dayIndex);
+  }
+
+  /** What was being dragged lands on the Off row of that day. */
+  private async dropOnOff(dayIndex: number): Promise<void> {
     const t = this.teamDrag();
     const d = this.drag();
     const ok = this.canDropOnOff(dayIndex);
@@ -1273,6 +1450,8 @@ export class SchedulePage implements OnInit {
   );
 
   ngOnInit(): void {
+    // A finger drag in progress is put away when the page goes.
+    this.destroyRef.onDestroy(() => this.endTouch());
     this.live.on(['schedule', 'dayoff', 'people'], this.destroyRef, (change) => {
       if (this.busy()) {
         this.pendingRemote.set(change);
