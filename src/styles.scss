@@ -10991,3 +10991,658 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 .rq-days.is-holiday {
   color: var(--at-primary);
 }
+
+
+/* =============================================================================================
+   Dashboard: the page behind each card (who is working, who is off, emergencies, short stores,
+   work days). One quiet card of rows, a search field, and color only where something needs a look.
+   ============================================================================================= */
+.dash-kpis .dash-kpi {
+  cursor: pointer;
+
+  /* A small chevron says the card opens. */
+  &::before {
+    content: '\F285';
+    position: absolute;
+    top: 0.9rem;
+    right: 0.9rem;
+    font-family: 'bootstrap-icons';
+    font-size: 0.75rem;
+    color: #c7c7cc;
+    transition: transform 0.15s ease, color 0.15s ease;
+  }
+
+  &:hover::before {
+    color: var(--kpi);
+    transform: translateX(2px);
+  }
+}
+
+.dd-head {
+  margin-bottom: 1rem;
+}
+
+.dd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-bottom: 0.6rem;
+  color: var(--at-primary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.dd-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.dd-icon {
+  --dd: var(--at-primary);
+  --dd-rgb: var(--at-primary-rgb);
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  background: rgba(var(--dd-rgb), 0.12);
+  color: var(--dd);
+  font-size: 1.35rem;
+
+  &.is-off { --dd: #8944ab; --dd-rgb: 137, 68, 171; }
+  &.is-emergencies,
+  &.is-work-days { --dd: var(--at-red); --dd-rgb: var(--at-red-rgb); }
+  &.is-short { --dd: var(--at-orange); --dd-rgb: 255, 149, 0; }
+  &.is-clear { --dd: var(--at-green); --dd-rgb: var(--at-green-rgb); }
+}
+
+.dd-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.dd-sub {
+  margin: 0.1rem 0 0;
+  color: var(--at-muted);
+  font-size: 0.9rem;
+}
+
+.dd-total {
+  margin-left: auto;
+  color: var(--at-label);
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+
+  &.is-emergencies:not(.is-clear),
+  &.is-work-days:not(.is-clear) { color: var(--at-red); }
+  &.is-short:not(.is-clear) { color: var(--at-orange); }
+  &.is-emergencies.is-clear,
+  &.is-work-days.is-clear,
+  &.is-short.is-clear { color: var(--at-green); }
+}
+
+/* The five pages as one segmented control. */
+.dd-seg {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 0.9rem;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--at-fill);
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.dd-seg-btn {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--at-label);
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+  .bi {
+    color: var(--at-muted);
+  }
+
+  &.active {
+    background: #fff;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04);
+
+    .bi {
+      color: var(--at-primary);
+    }
+  }
+}
+
+.dd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.dd-search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+
+  > .bi-search {
+    position: absolute;
+    top: 50%;
+    left: 0.8rem;
+    color: var(--at-muted);
+    font-size: 0.9rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  input {
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 2.3rem 0 2.3rem;
+    border: 0;
+    border-radius: 12px;
+    background: var(--at-fill);
+    color: var(--at-label);
+    font-size: 0.95rem;
+    outline: 0;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+    &::placeholder {
+      color: var(--at-muted);
+    }
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+
+    &:focus {
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(var(--at-primary-rgb), 0.25), 0 0 0 1px rgba(var(--at-primary-rgb), 0.5);
+    }
+  }
+}
+
+.dd-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.55rem;
+  padding: 0.2rem;
+  border: 0;
+  background: none;
+  color: #aeaeb2;
+  font-size: 0.95rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.dd-pills {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--at-fill);
+
+  button {
+    padding: 0.4rem 0.9rem;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--at-label);
+    font-size: 0.85rem;
+    font-weight: 500;
+    white-space: nowrap;
+
+    &.active {
+      background: #fff;
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+  }
+}
+
+.dd-area {
+  width: auto;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 12px;
+  background-color: var(--at-fill);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.dd-filters {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.dd-filter {
+  --dd: var(--at-label);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--at-label);
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--at-hairline);
+
+  &.is-none-off { --dd: var(--at-red); }
+  &.is-extra { --dd: var(--at-orange); }
+  &.is-fewer { --dd: var(--at-primary); }
+  &.is-ok { --dd: var(--at-green); }
+
+  .dd-filter-n {
+    min-width: 1.5rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--dd) 12%, #fff);
+    color: var(--dd);
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.active {
+    background: var(--dd);
+    color: #fff;
+    box-shadow: none;
+
+    .dd-filter-n {
+      background: rgba(255, 255, 255, 0.24);
+      color: #fff;
+    }
+  }
+}
+
+.dd-card {
+  border-radius: var(--at-radius);
+  background: #fff;
+  box-shadow: var(--at-shadow);
+  overflow: hidden;
+}
+
+.dd-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dd-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.6rem;
+  padding: 0.6rem 1rem;
+
+  /* Hairline between rows, starting after the avatar (as in a grouped list). */
+  & + .dd-row::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 4.05rem;
+    height: 1px;
+    background: var(--at-hairline);
+  }
+
+  &.is-none-off {
+    background: rgba(var(--at-red-rgb), 0.05);
+  }
+}
+
+.dd-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--store-color, var(--at-primary)) 14%, #fff);
+  color: var(--store-color, var(--at-primary));
+  font-size: 0.78rem;
+  font-weight: 700;
+
+  &.is-off,
+  &.is-ok {
+    background: var(--at-fill);
+    color: var(--at-muted);
+  }
+
+  &.is-none-off {
+    background: var(--at-red);
+    color: #fff;
+  }
+
+  &.is-extra {
+    background: rgba(255, 149, 0, 0.16);
+    color: var(--at-orange);
+  }
+
+  &.is-fewer {
+    background: rgba(var(--at-primary-rgb), 0.12);
+    color: var(--at-primary);
+  }
+}
+
+.dd-date {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  line-height: 1.05;
+
+  span {
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  strong {
+    font-size: 1.05rem;
+  }
+
+  &.is-red {
+    background: rgba(var(--at-red-rgb), 0.1);
+    color: var(--at-red);
+  }
+
+  &.is-amber {
+    background: rgba(255, 149, 0, 0.14);
+    color: var(--at-orange);
+  }
+}
+
+.dd-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dd-name {
+  overflow: hidden;
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-meta {
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-side {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 45%;
+}
+
+.dd-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-hours {
+  color: var(--at-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-chip {
+  --dd: var(--at-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dd) 12%, #fff);
+  color: var(--dd);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-REQUESTED,
+  &.is-ok { --dd: var(--at-green); }
+  &.is-REGULAR { --dd: #5e5ce6; }
+  &.is-MANAGER,
+  &.is-fewer { --dd: var(--at-primary); }
+  &.is-EMERGENCY,
+  &.is-none-off { --dd: var(--at-red); }
+  &.is-waiting,
+  &.is-short,
+  &.is-extra { --dd: var(--at-orange); }
+
+  &.is-none-off {
+    background: var(--at-red);
+    color: #fff;
+  }
+}
+
+.dd-call,
+.dd-open {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  font-size: 0.85rem;
+}
+
+.dd-call {
+  background: rgba(var(--at-green-rgb), 0.12);
+  color: var(--at-green);
+}
+
+.dd-open {
+  color: #c7c7cc;
+}
+
+/* Work days: the seven days as dots (filled = working), and the count. */
+.dd-week-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--at-hairline);
+  color: var(--at-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.dd-week-label {
+  margin-right: auto;
+}
+
+.dd-dots {
+  display: inline-grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(7, 0.95rem);
+  gap: 0.28rem;
+  justify-items: center;
+  align-items: center;
+
+  .is-today {
+    color: var(--at-primary);
+  }
+}
+
+.dd-dot {
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #d1d1d6;
+
+  &.is-work {
+    background: var(--at-label);
+    box-shadow: none;
+  }
+
+  &.is-off {
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px var(--at-green);
+  }
+}
+
+.dd-row.is-none-off .dd-dot.is-work {
+  background: var(--at-red);
+}
+
+.dd-count,
+.dd-count-head {
+  flex-shrink: 0;
+  width: 2.6rem;
+  text-align: right;
+}
+
+.dd-count {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  small {
+    color: var(--at-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+  }
+}
+
+.dd-row.is-none-off .dd-count {
+  color: var(--at-red);
+}
+
+.dd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 2.75rem 1rem;
+  color: var(--at-muted);
+  font-size: 0.92rem;
+  text-align: center;
+
+  .bi {
+    font-size: 1.7rem;
+    opacity: 0.6;
+  }
+
+  strong {
+    color: var(--at-label);
+    font-weight: 600;
+  }
+
+  &.is-good .bi {
+    color: var(--at-green);
+    opacity: 1;
+  }
+}
+
+.dd-foot {
+  margin: 0.6rem 0 0;
+  text-align: center;
+  color: var(--at-muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 575.98px) {
+  .dd-title {
+    font-size: 1.35rem;
+  }
+
+  .dd-total {
+    font-size: 2rem;
+  }
+
+  .dd-seg-btn span {
+    display: none;
+  }
+
+  .dd-seg-btn.active span {
+    display: inline;
+  }
+
+  .dd-row {
+    gap: 0.6rem;
+    padding: 0.6rem 0.8rem;
+
+    & + .dd-row::before {
+      left: 3.65rem;
+    }
+  }
+
+  /* Work days on a phone: the status is said by the color; the dots and the count stay. */
+  .dd-shape {
+    display: none;
+  }
+
+  .dd-dots {
+    grid-template-columns: repeat(7, 0.6rem);
+    gap: 0.18rem;
+  }
+
+  .dd-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+  }
+
+  .dd-week-head .dd-dots {
+    font-size: 0.6rem;
+  }
+}

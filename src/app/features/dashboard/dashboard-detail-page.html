@@ -1,0 +1,209 @@
+<!-- Back, the page's name and its number -->
+<header class="dd-head">
+  <a class="dd-back" routerLink="/dashboard"><i class="bi bi-chevron-left"></i>Dashboard</a>
+  <div class="dd-title-row">
+    <span class="dd-icon is-{{ current() }}" [class.is-clear]="total() === 0 && current() !== 'working' && current() !== 'off'">
+      <i class="bi {{ currentView().icon }}"></i>
+    </span>
+    <div class="min-w-0">
+      <h2 class="dd-title">{{ currentView().label }}</h2>
+      <p class="dd-sub">{{ subtitle() }}</p>
+    </div>
+    <span class="dd-total is-{{ current() }}" [class.is-clear]="total() === 0">{{ loaded() ? total() : '–' }}</span>
+  </div>
+</header>
+
+<!-- The other cards' pages, one tap away -->
+<nav class="dd-seg" aria-label="Dashboard pages">
+  @for (v of views; track v.key) {
+    <button type="button" class="dd-seg-btn" [class.active]="current() === v.key" [attr.aria-current]="current() === v.key ? 'page' : null"
+            (click)="go(v.key)">
+      <i class="bi {{ v.icon }}"></i><span>{{ v.label }}</span>
+    </button>
+  }
+</nav>
+
+<!-- Search, and what to look at -->
+<div class="dd-tools">
+  <div class="dd-search">
+    <i class="bi bi-search"></i>
+    <input type="search" placeholder="Name, NTID, phone or store" autocomplete="off" aria-label="Search"
+           [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    @if (search()) { <button type="button" class="dd-clear" aria-label="Clear" (click)="search.set('')"><i class="bi bi-x-circle-fill"></i></button> }
+  </div>
+  @if (current() === 'work-days') {
+    <div class="dd-pills" role="radiogroup" aria-label="Week">
+      <button type="button" role="radio" [attr.aria-checked]="week() === 'this'" [class.active]="week() === 'this'" (click)="week.set('this')">This week</button>
+      <button type="button" role="radio" [attr.aria-checked]="week() === 'next'" [class.active]="week() === 'next'" (click)="week.set('next')">Next week</button>
+    </div>
+  }
+  @if (multiArea()) {
+    <select class="form-select dd-area" aria-label="Area" [ngModel]="areaId()" (ngModelChange)="areaId.set($event)">
+      <option [ngValue]="null">All areas</option>
+      @for (a of areas(); track a.id) { <option [ngValue]="a.id">{{ a.name }}</option> }
+    </select>
+  }
+</div>
+
+@if (current() === 'work-days' && weekMade()) {
+  <div class="dd-filters" role="radiogroup" aria-label="Show">
+    @for (s of shapes; track s.key) {
+      <button type="button" role="radio" class="dd-filter is-{{ s.key }}" [class.active]="shape() === s.key" [attr.aria-checked]="shape() === s.key"
+              (click)="shape.set(s.key)">
+        {{ s.label }}
+        <span class="dd-filter-n">{{ s.key === 'all' ? weekAll().length : shapeCounts()[s.key] }}</span>
+      </button>
+    }
+  </div>
+}
+
+<section class="dd-card">
+  @if (!loaded()) {
+    <div class="dd-empty"><span class="spinner-border text-primary"></span></div>
+  } @else {
+    @switch (current()) {
+      @case ('working') {
+        @if (!hasToday()) {
+          <div class="dd-empty"><i class="bi bi-calendar-plus"></i><strong>No schedule for this week yet</strong></div>
+        } @else {
+          <ul class="dd-list">
+            @for (p of working(); track p.area.id + '-' + p.row.employeeId) {
+              <li class="dd-row">
+                <span class="dd-avatar" [style.--store-color]="p.cell.storeColor">{{ initials(p.row.employeeName) }}</span>
+                <div class="dd-main">
+                  <span class="dd-name">{{ p.row.employeeName }}</span>
+                  <span class="dd-meta">{{ p.row.employeeCode }}@if (multiArea()) { · {{ p.area.name }} }</span>
+                </div>
+                <div class="dd-side">
+                  @if (p.cell.lentTo) {
+                    <span class="dd-store"><i class="bi bi-box-arrow-up-right"></i>{{ p.cell.lentTo }}</span>
+                  } @else if (p.cell.storeName) {
+                    <span class="dd-store"><span class="store-dot" [style.--store-color]="p.cell.storeColor"></span>{{ p.cell.storeName }}</span>
+                  } @else {
+                    <span class="dd-store">{{ p.cell.visitStoreName ? 'Visit · ' + p.cell.visitStoreName : 'Work' }}</span>
+                  }
+                  @if (hours(p.cell)) { <span class="dd-hours">{{ hours(p.cell) }}</span> }
+                </div>
+                @if (p.row.phone) {
+                  <a class="dd-call" [href]="'tel:' + p.row.phone" [attr.aria-label]="'Call ' + p.row.employeeName" [attr.title]="formatPhone(p.row.phone)">
+                    <i class="bi bi-telephone-fill"></i>
+                  </a>
+                }
+              </li>
+            } @empty {
+              <li class="dd-empty"><i class="bi bi-search"></i>{{ search() ? 'Nobody matches' : 'Nobody is working today' }}</li>
+            }
+          </ul>
+        }
+      }
+      @case ('off') {
+        @if (!hasToday()) {
+          <div class="dd-empty"><i class="bi bi-calendar-plus"></i><strong>No schedule for this week yet</strong></div>
+        } @else {
+          <ul class="dd-list">
+            @for (p of off(); track p.area.id + '-' + p.row.employeeId) {
+              <li class="dd-row">
+                <span class="dd-avatar is-off">{{ initials(p.row.employeeName) }}</span>
+                <div class="dd-main">
+                  <span class="dd-name">{{ p.row.employeeName }}</span>
+                  <span class="dd-meta">{{ p.row.employeeCode }}@if (p.row.homeStoreName) { · {{ p.row.homeStoreName }} }@if (multiArea()) { · {{ p.area.name }} }</span>
+                </div>
+                <span class="dd-chip is-{{ p.cell.offSource ?? 'OFF' }}">
+                  @if (p.cell.offSource) { <i class="bi {{ offSources[p.cell.offSource].icon }}"></i> }
+                  {{ offReason(p.cell) }}
+                </span>
+                @if (p.row.phone) {
+                  <a class="dd-call" [href]="'tel:' + p.row.phone" [attr.aria-label]="'Call ' + p.row.employeeName" [attr.title]="formatPhone(p.row.phone)">
+                    <i class="bi bi-telephone-fill"></i>
+                  </a>
+                }
+              </li>
+            } @empty {
+              <li class="dd-empty"><i class="bi bi-search"></i>{{ search() ? 'Nobody matches' : 'Nobody is off today' }}</li>
+            }
+          </ul>
+        }
+      }
+      @case ('emergencies') {
+        <ul class="dd-list">
+          @for (r of emergencyList(); track r.id) {
+            <li class="dd-row">
+              <span class="dd-date is-red">
+                <span>{{ format(r.date, { weekday: 'short' }) }}</span>
+                <strong>{{ format(r.date, { day: 'numeric' }) }}</strong>
+              </span>
+              <div class="dd-main">
+                <span class="dd-name">{{ r.employeeName }}</span>
+                <span class="dd-meta">{{ r.employeeCode }}@if (multiArea() && r.areaName) { · {{ r.areaName }} } · {{ r.reason || 'No reason given' }}</span>
+              </div>
+              <span class="dd-chip is-waiting">Waiting</span>
+              <a class="dd-open" routerLink="/day-off-requests" aria-label="Decide in Day-off Requests"><i class="bi bi-chevron-right"></i></a>
+            </li>
+          } @empty {
+            <li class="dd-empty is-good"><i class="bi bi-check2-circle"></i><strong>{{ search() ? 'Nothing matches' : 'All caught up' }}</strong></li>
+          }
+        </ul>
+      }
+      @case ('short') {
+        <ul class="dd-list">
+          @for (g of gaps(); track g.area.id + '-' + g.gap.storeId + '-' + g.gap.date) {
+            <li class="dd-row">
+              <span class="dd-date is-amber">
+                <span>{{ format(g.gap.date, { weekday: 'short' }) }}</span>
+                <strong>{{ format(g.gap.date, { day: 'numeric' }) }}</strong>
+              </span>
+              <div class="dd-main">
+                <span class="dd-name"><span class="store-dot me-1" [style.--store-color]="g.color"></span>{{ g.gap.storeName }}</span>
+                <span class="dd-meta">@if (multiArea()) { {{ g.area.name }} · }{{ g.gap.scheduled }} of {{ g.gap.required }} scheduled</span>
+              </div>
+              <span class="dd-chip is-short">Needs {{ g.gap.required - g.gap.scheduled }} more</span>
+              <a class="dd-open" [routerLink]="['/schedules']" [queryParams]="{ area: g.area.id, week: thisMonday }" aria-label="Open the schedule">
+                <i class="bi bi-chevron-right"></i>
+              </a>
+            </li>
+          } @empty {
+            <li class="dd-empty is-good"><i class="bi bi-shield-check"></i><strong>{{ search() ? 'Nothing matches' : 'Every store is covered' }}</strong></li>
+          }
+        </ul>
+      }
+      @default {
+        @if (!weekMade()) {
+          <div class="dd-empty"><i class="bi bi-calendar-plus"></i><strong>No schedule for {{ weekLabel() }} yet</strong></div>
+        } @else {
+          <div class="dd-week-head" aria-hidden="true">
+            <span class="dd-week-label">{{ weekLabel() }}</span>
+            <span class="dd-dots">
+              @for (d of weekDates(); track d) { <span [class.is-today]="d === today">{{ format(d, { weekday: 'narrow' }) }}</span> }
+            </span>
+            <span class="dd-count-head">Days</span>
+          </div>
+          <ul class="dd-list">
+            @for (p of weekPeople(); track p.area.id + '-' + p.row.employeeId) {
+              <li class="dd-row is-{{ p.shape }}">
+                <span class="dd-avatar is-{{ p.shape }}">{{ initials(p.row.employeeName) }}</span>
+                <div class="dd-main">
+                  <span class="dd-name">{{ p.row.employeeName }}</span>
+                  <span class="dd-meta">{{ p.row.employeeCode }}@if (p.row.homeStoreName) { · {{ p.row.homeStoreName }} }@if (multiArea()) { · {{ p.area.name }} }</span>
+                </div>
+                <span class="dd-chip is-{{ p.shape }} dd-shape">{{ shapeLabel[p.shape] }}</span>
+                <span class="dd-dots" [attr.aria-label]="p.worked + ' work days, ' + p.off + ' off'">
+                  @for (c of p.row.days; track c.entryId) {
+                    <span class="dd-dot" [class.is-work]="c.type === 'WORK'" [class.is-off]="c.type !== 'WORK' && c.type !== 'UNSET'"
+                          [attr.title]="format(c.date, { weekday: 'short' }) + ' · ' + (c.type === 'WORK' ? (c.storeName ?? 'Work') : c.type === 'UNSET' ? 'Not placed' : 'Off')"></span>
+                  }
+                </span>
+                <span class="dd-count">{{ p.worked }}<small>/{{ p.row.expectedWorkDays }}</small></span>
+              </li>
+            } @empty {
+              <li class="dd-empty" [class.is-good]="shape() === 'none-off' && !search()">
+                <i class="bi" [class]="shape() === 'none-off' && !search() ? 'bi-check2-circle' : 'bi-search'"></i>
+                <strong>{{ search() ? 'Nobody matches' : shape() === 'none-off' ? 'Everyone has a day off' : 'Nobody here' }}</strong>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  }
+</section>
+@if (loaded() && search() && shown() > 0) { <p class="dd-foot">{{ shown() }} found</p> }

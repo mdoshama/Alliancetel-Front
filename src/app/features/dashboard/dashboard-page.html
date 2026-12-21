@@ -29,9 +29,9 @@
 </section>
 
 <!-- Today at a glance -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-xl-3">
-    <a class="dash-kpi tone-blue" routerLink="/schedules">
+<div class="row g-3 mb-4 dash-kpis">
+  <div class="col-6 col-md-4 col-xl">
+    <a class="dash-kpi tone-blue" routerLink="/dashboard/working">
       <span class="dash-kpi-icon"><i class="bi bi-person-check"></i></span>
       <span class="dash-kpi-body">
         <span class="dash-kpi-value">{{ hasThisWeek() ? workingToday() : '–' }}</span>
@@ -41,8 +41,8 @@
       </span>
     </a>
   </div>
-  <div class="col-6 col-xl-3">
-    <a class="dash-kpi tone-violet" routerLink="/schedules">
+  <div class="col-6 col-md-4 col-xl">
+    <a class="dash-kpi tone-violet" routerLink="/dashboard/off">
       <span class="dash-kpi-icon"><i class="bi bi-moon-stars"></i></span>
       <span class="dash-kpi-body">
         <span class="dash-kpi-value">{{ hasThisWeek() ? offToday() : '–' }}</span>
@@ -51,8 +51,8 @@
       </span>
     </a>
   </div>
-  <div class="col-6 col-xl-3">
-    <a class="dash-kpi" [class.tone-red]="emergencyCount() > 0" [class.tone-green]="emergencyCount() === 0" routerLink="/day-off-requests">
+  <div class="col-6 col-md-4 col-xl">
+    <a class="dash-kpi" [class.tone-red]="emergencyCount() > 0" [class.tone-green]="emergencyCount() === 0" routerLink="/dashboard/emergencies">
       <span class="dash-kpi-icon"><i class="bi" [class]="emergencyCount() ? 'bi-exclamation-octagon' : 'bi-check2-circle'"></i></span>
       <span class="dash-kpi-body">
         <span class="dash-kpi-value">{{ emergencyCount() }}</span>
@@ -61,13 +61,24 @@
       </span>
     </a>
   </div>
-  <div class="col-6 col-xl-3">
-    <a class="dash-kpi" [class.tone-amber]="gapsThisWeek() > 0" [class.tone-green]="gapsThisWeek() === 0" routerLink="/schedules">
+  <div class="col-6 col-md-4 col-xl">
+    <a class="dash-kpi" [class.tone-amber]="gapsThisWeek() > 0" [class.tone-green]="gapsThisWeek() === 0" routerLink="/dashboard/short">
       <span class="dash-kpi-icon"><i class="bi" [class]="gapsThisWeek() ? 'bi-shop-window' : 'bi-shield-check'"></i></span>
       <span class="dash-kpi-body">
         <span class="dash-kpi-value">{{ gapsThisWeek() }}</span>
         <span class="dash-kpi-label">Short-staffed days</span>
         <span class="dash-kpi-sub">{{ gapsThisWeek() ? 'Below minimum' : 'All covered' }}</span>
+      </span>
+    </a>
+  </div>
+  <!-- How many days everyone works this week: people with no day off stand out in red. -->
+  <div class="col-12 col-md-4 col-xl">
+    <a class="dash-kpi" [class.tone-red]="noDayOff() > 0" [class.tone-green]="noDayOff() === 0" routerLink="/dashboard/work-days">
+      <span class="dash-kpi-icon"><i class="bi" [class]="noDayOff() ? 'bi-calendar-x' : 'bi-calendar-check'"></i></span>
+      <span class="dash-kpi-body">
+        <span class="dash-kpi-value">{{ hasThisWeek() ? noDayOff() : '–' }}</span>
+        <span class="dash-kpi-label">No day off</span>
+        <span class="dash-kpi-sub">{{ !hasThisWeek() ? 'No schedule yet' : noDayOff() ? 'Working every day this week' : 'Everyone has a day off' }}</span>
       </span>
     </a>
   </div>

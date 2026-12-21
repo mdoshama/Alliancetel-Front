@@ -9,6 +9,7 @@ import { weekDayOffLabel } from '../../core/week-days-off';
 import { addDays, formatDay, formatWeekRange, today, weekStartOf } from '../../core/date-utils';
 import { minOn } from '../../core/store-hours';
 import { EmergencyRequest } from '../day-off/emergency-request';
+import { weekShape } from './week-shape';
 import {
   Area,
   DayOffRequest,
@@ -98,6 +99,10 @@ export class DashboardPage implements OnInit {
   protected readonly onSchedule = computed(() => this.sumToday((s) => s.rows.length));
   protected readonly gapsThisWeek = computed(() =>
     this.weeks().reduce((n, w) => n + (w.thisWeek?.coverageGaps.filter((g) => g.date >= this.today).length ?? 0), 0),
+  );
+  /** People working every day of this week (no day off at all), across the areas shown. */
+  protected readonly noDayOff = computed(() =>
+    this.weeks().reduce((n, w) => n + (w.thisWeek?.rows.filter((r) => weekShape(r).shape === 'none-off').length ?? 0), 0),
   );
   /** Any area has this week's schedule (so today's numbers mean something). */
   protected readonly hasThisWeek = computed(() => this.weeks().some((w) => !!w.thisWeek));

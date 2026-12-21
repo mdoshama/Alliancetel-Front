@@ -37,6 +37,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/dashboard-page').then((m) => m.DashboardPage),
       },
       {
+        // The page behind each dashboard card: working, off, emergencies, short, work-days.
+        path: 'dashboard/:view',
+        title: 'Dashboard · AllianceTel',
+        data: { heading: 'Dashboard', roles: ['ADMIN', 'MANAGER'] },
+        loadComponent: () => import('./features/dashboard/dashboard-detail-page').then((m) => m.DashboardDetailPage),
+      },
+      {
         path: 'schedules',
         title: 'Weekly Schedule · AllianceTel',
         data: { heading: 'Weekly Schedule', employeeHeading: 'My Schedule', roles: ['ADMIN', 'MANAGER', 'AREA_MANAGER', 'EMPLOYEE'] },
