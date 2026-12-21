@@ -408,6 +408,30 @@ export class SchedulePage implements OnInit {
     return out.sort((a, b) => order[a.role] - order[b.role] || a.row.employeeName.localeCompare(b.row.employeeName));
   }
 
+  /** Phones: the store whose "can work here" list is open as a sheet. */
+  protected readonly storeTeamSheet = signal<number | null>(null);
+  protected readonly storeTeamShown = computed(() => {
+    const id = this.storeTeamSheet();
+    return id === null ? null : this.storeView().stores.find((s) => s.storeId === id) ?? null;
+  });
+
+  /** Picks the person from the sheet: it closes, and the next tap on a day places them there. */
+  protected pickFromStoreSheet(row: EmployeeRow): void {
+    if (!this.teamDraggable()) return;
+    this.teamPick.set(row);
+    this.storeTeamSheet.set(null);
+  }
+
+  /**
+   * A tap on a name in a day box: opens that day to edit. With someone picked, the tap is for the box instead (it
+   * places the picked person there), so a full box is as easy to tap as an empty one.
+   */
+  protected onChipClick(event: Event, row: EmployeeRow, dayIndex: number): void {
+    if (this.teamPick()) return;
+    event.stopPropagation();
+    this.openCell(row, dayIndex);
+  }
+
   /** The "open to work here" lists in the By store view can be folded away (remembered). */
   protected readonly storeTeamsOpen = signal(readFlag(STORE_TEAMS_KEY, true));
 

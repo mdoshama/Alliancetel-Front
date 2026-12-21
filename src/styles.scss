@@ -10877,3 +10877,120 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 .day-image-wait {
   padding: 3rem 0;
 }
+
+
+/* =============================================================================================
+   By store on phones: who can work at a store, as a sheet opened from the store's column
+   ============================================================================================= */
+.sb-team-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 1.9rem;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(var(--at-primary-rgb), 0.1);
+  color: var(--at-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.st-sheet {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 3.1rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--at-fill-2);
+  color: var(--at-label);
+  text-align: left;
+
+  &:not(:disabled):active {
+    background: var(--at-fill);
+  }
+
+  &:disabled {
+    opacity: 1;
+  }
+
+  &.is-short .st-sheet-count { color: var(--at-orange); }
+  &.is-over .st-sheet-count { color: var(--at-red); }
+}
+
+.st-sheet-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.st-sheet-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.st-sheet-meta {
+  color: var(--at-muted);
+  font-size: 0.76rem;
+}
+
+.st-sheet-count {
+  flex-shrink: 0;
+  color: var(--at-green);
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-sheet-hint {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  color: var(--at-muted);
+  font-size: 0.82rem;
+}
+
+/* Someone picked, waiting for a day: a small bar that stays in view, with a way out. */
+.pick-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 1040;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.55rem 0.6rem 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: var(--at-primary);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(var(--at-primary-rgb), 0.4);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.pick-bar-x {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 0.75rem;
+}
