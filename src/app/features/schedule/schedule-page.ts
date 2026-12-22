@@ -1,4 +1,4 @@
-import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -30,7 +30,8 @@ import {
   WeekRequestStatus,
   WeekRequestPerson,
   PastWeekStatus,
-  VisitStore,
+  visitNames,
+  visitsLabel,
   BorrowCandidate,
   BorrowedShift,
   isRoamingRole,
@@ -42,6 +43,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { EmergencyRequest } from '../day-off/emergency-request';
+import { OpsDayPlan } from './ops-day-plan';
 import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded, shareFile } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
@@ -180,7 +182,7 @@ export function rowGroup(r: { role: string; trainee?: boolean }): number {
 
 @Component({
   selector: 'app-schedule-page',
-  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, Modal, EmergencyRequest],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, Modal, EmergencyRequest, OpsDayPlan],
   templateUrl: './schedule-page.html',
 })
 export class SchedulePage implements OnInit {
@@ -617,45 +619,22 @@ export class SchedulePage implements OnInit {
   /** There is at least one Operations person working this week (the By store view gets an Operations row). */
   protected readonly hasOps = computed(() => this.storeView().ops.some((list) => list.length > 0));
 
-  // ---------- Operations (no store): each day is Work or Off, with an optional store visit ----------
+  // ---------- Operations (no store): each day is Work or Off, with the stores they go to and a task list ----------
 
-  /** The Operations day open in its small dialog. */
+  /** The Operations day open in its dialog. */
   protected readonly opsDay = signal<{ employeeId: number; dayIndex: number } | null>(null);
   protected opsType: 'WORK' | 'OFF' = 'WORK';
-  protected opsVisit: number | null = null;
+  /** The day's plan inside the dialog: stores, and the task list for the people who make the schedule. */
+  private readonly opsPlan = viewChild(OpsDayPlan);
+  /** The plan has loaded, so the day can be saved. */
+  protected readonly opsPlanReady = computed(() => this.opsPlan()?.ready() ?? true);
+  protected readonly isRoamingRole = isRoamingRole;
+  protected readonly visitsLabel = visitsLabel;
 
-  /** Stores of the schedule's own area, shown as buttons. */
-  protected readonly opsStores = computed(() => this.schedule()?.stores ?? []);
-
-  /** Every store in every area (loaded the first time an Operations or Trainer day is opened). */
-  private readonly visitStores = signal<VisitStore[] | null>(null);
-  /** Operations and Trainers go anywhere: the other areas' stores, area by area. Empty for managers acting as Operations. */
-  protected readonly otherAreaStores = computed(() => {
-    const o = this.opsCell();
-    const s = this.schedule();
-    if (!o || !s || !isRoamingRole(o.row.role)) return [];
-    const groups = new Map<string, VisitStore[]>();
-    for (const st of this.visitStores() ?? []) {
-      if (st.areaId === s.areaId) continue;
-      groups.set(st.areaName, [...(groups.get(st.areaName) ?? []), st]);
-    }
-    return [...groups.entries()].map(([area, stores]) => ({ area, stores }));
-  });
-  /** The chosen visit is a store of another area (for the "Other area" list). */
-  protected opsVisitElsewhere(): number | null {
-    const v = this.opsVisit;
-    return v != null && !this.opsStores().some((st) => st.id === v) ? v : null;
-  }
-
-  private loadVisitStores(): void {
-    if (this.visitStores() !== null) return;
-    this.visitStores.set([]);
-    this.api.visitStores().subscribe({ next: (list) => this.visitStores.set(list), error: () => this.visitStores.set(null) });
-  }
-
-  /** What an Operations work day says: just Work, or the store they visit. */
+  /** What an Operations work day says: just Work, or the stores they go to. */
   protected opsLabel(cell: DayCell): string {
-    return cell.visitStoreName ? `Work · visiting ${cell.visitStoreName}` : 'Work';
+    const names = visitNames(cell);
+    return names.length ? `Work · ${names.join(', ')}` : 'Work';
   }
 
   /** That day, re-read from the latest schedule. */
@@ -741,24 +720,29 @@ export class SchedulePage implements OnInit {
   protected readonly borrowLoading = signal(false);
   /** Narrows the list: name, NTID or phone. */
   protected readonly borrowSearch = signal('');
-  /** The people to pick from (those who can come that day first); someone off or covering elsewhere can't be picked. */
+  /** The people to pick from: working first, then people who are off (they can be brought in too); someone covering elsewhere can't be picked. */
   protected readonly borrowShown = computed(() => {
     const q = this.borrowSearch();
     return this.borrowCandidates().filter((c) => matchesPerson(q, c.employeeName, c.employeeCode, c.phone));
   });
-  protected readonly borrowAvailable = computed(() => this.borrowCandidates().filter((c) => this.canCome(c)).length);
+  protected readonly borrowAvailable = computed(() => this.borrowCandidates().filter((c) => this.canCome(c) && c.day !== 'OFF').length);
+  protected readonly borrowOff = computed(() => this.borrowCandidates().filter((c) => this.canCome(c) && c.day === 'OFF').length);
 
-  /** Free to come that day: not off at home, not already covering another store. */
+  /** Can be brought in that day: anyone not already covering another store, someone who is off at home too. */
   protected canCome(c: BorrowCandidate): boolean {
-    return c.available ?? (c.day !== 'OFF' && !c.alreadyBorrowed);
+    return !c.alreadyBorrowed;
   }
 
-  /** In a word, why someone can or can't come. */
+  /** In a word, how someone stands that day. */
   protected borrowState(c: BorrowCandidate): string {
     if (c.alreadyBorrowed) return 'Covering elsewhere';
-    if (c.day === 'OFF') return 'Off';
+    if (c.day === 'OFF') return 'Off that day';
     return 'Available';
   }
+
+  /** The person picked in the dialog is off at home that day (the schedule maker is told before bringing them in). */
+  protected readonly borrowPickedOff = (): boolean =>
+    this.borrowCandidates().some((c) => c.employeeId === this.borrowEmployeeId && c.day === 'OFF');
 
   /** The days of the week still to come. */
   protected readonly borrowDays = computed(() => (this.schedule()?.dates ?? []).filter((d) => d >= today()));
@@ -853,7 +837,7 @@ export class SchedulePage implements OnInit {
     if (!p) return '';
     const cell = p.row.days[p.dayIndex];
     if (cell.type !== 'WORK') return 'Off';
-    return cell.storeName ?? (cell.visitStoreName ? `Visit ${cell.visitStoreName}` : 'Work');
+    return cell.storeName ?? (visitNames(cell).length ? `Visit ${visitNames(cell).join(', ')}` : 'Work');
   }
 
   protected addProposed(): void {
@@ -916,21 +900,31 @@ export class SchedulePage implements OnInit {
     const o = this.opsCell();
     if (!s || !o) return;
     const typeChanged = this.canEdit() && (this.opsType === 'WORK') !== (o.cell.type === 'WORK');
-    const visit = this.opsType === 'WORK' ? this.opsVisit : null;
-    const visitChanged = this.opsType === 'WORK' && visit !== (o.cell.visitStoreId ?? null);
-    if (!typeChanged && !visitChanged) {
+    // The stores and tasks of the day: kept apart from the schedule, so a published week stays published.
+    const plan = this.opsType === 'WORK' ? (this.opsPlan()?.value() ?? null) : null;
+    if (!typeChanged && !plan) {
       this.opsDay.set(null);
       return;
     }
+    const areaId = s.areaId;
+    const week = this.weekStart();
     this.working.set(true);
     (typeChanged ? this.api.updateScheduleEntry(s.id, o.cell.entryId, this.opsType, null) : of(s))
-      .pipe(switchMap((r) => (visitChanged ? this.api.setScheduleVisit(r.id, o.cell.entryId, visit) : of(r))))
+      .pipe(
+        switchMap((r) =>
+          plan
+            ? this.api
+                .saveOpsDay(o.row.employeeId, o.cell.date, plan)
+                .pipe(switchMap(() => this.fetchSchedule(areaId, week)))
+            : of(r),
+        ),
+      )
       .subscribe({
         next: (r) => {
-          this.schedule.set(r);
+          if (r && this.areaId() === areaId && this.weekStart() === week) this.schedule.set(r);
           this.working.set(false);
           this.opsDay.set(null);
-          this.toast.success('Day updated.');
+          this.toast.success('Day saved.');
         },
         error: () => this.working.set(false),
       });
@@ -2816,11 +2810,9 @@ export class SchedulePage implements OnInit {
       return;
     }
     if (row.storeless) {
-      // Operations: no store to pick, just Work or Off and an optional store visit.
+      // Operations: no store of their own, just Work or Off, the stores they go to and their task list.
       if (this.canEdit() || this.canVisit(row, cell)) {
         this.opsType = cell.type === 'WORK' ? 'WORK' : 'OFF';
-        this.opsVisit = cell.visitStoreId ?? null;
-        if (isRoamingRole(row.role)) this.loadVisitStores();
         this.opsDay.set({ employeeId: row.employeeId, dayIndex });
       } else if (cell.type === 'REQUESTED_OFF' && this.canRevoke(cell)) {
         void this.revokeDayOff(row, cell);

@@ -637,6 +637,71 @@ export interface DayCell {
    * unchanged. Everyone sees it, so nobody misses a change made mid-week.
    */
   changedFrom?: string | null;
+  /** Operations people: every store they go to on this work day, in order (any number, any area). */
+  visits?: OpsStop[];
+  /** Operations people's task list that day, for the people who make the schedule: done, out of how many. */
+  tasksDone?: number | null;
+  tasksTotal?: number | null;
+}
+
+/** A store on an Operations person's day. */
+export interface OpsStop {
+  storeId: number;
+  storeName: string;
+  storeColor: string | null;
+  areaId: number;
+  areaName: string;
+}
+
+export type OpsTaskStatus = 'TODO' | 'DONE' | 'NOT_DONE';
+
+/** One line of an Operations person's task list for a day, with what they reported on it. */
+export interface OpsTask {
+  id: number;
+  title: string;
+  /** The store it is for; null = not tied to a store. */
+  storeId: number | null;
+  storeName: string | null;
+  storeColor: string | null;
+  status: OpsTaskStatus;
+  note: string | null;
+  statusAt: string | null;
+  statusBy: string | null;
+}
+
+/** One day of an Operations person: the stores they go to and their task list. */
+export interface OpsDay {
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  /** Whether they work that day on their week's schedule; null when the week isn't made yet. */
+  working: boolean | null;
+  stores: OpsStop[];
+  tasks: OpsTask[];
+}
+
+/** A line of the list as the schedule maker saves it: with an id an existing task, without a new one. */
+export interface OpsTaskInput {
+  id: number | null;
+  title: string;
+  storeId: number | null;
+}
+
+/** The day as the schedule maker wants it; tasks null leaves the list alone. */
+export interface OpsDayRequest {
+  storeIds: number[];
+  tasks: OpsTaskInput[] | null;
+}
+
+/** "Oceanside +2": the stores of an Operations day in a few characters ('' when there are none). */
+export function visitsLabel(cell: { visits?: OpsStop[]; visitStoreName?: string | null }): string {
+  const names = cell.visits?.length ? cell.visits.map((v) => v.storeName) : cell.visitStoreName ? [cell.visitStoreName] : [];
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? '');
+}
+
+/** Every store of an Operations day by name. */
+export function visitNames(cell: { visits?: OpsStop[]; visitStoreName?: string | null }): string[] {
+  return cell.visits?.length ? cell.visits.map((v) => v.storeName) : cell.visitStoreName ? [cell.visitStoreName] : [];
 }
 
 export type OffSource = 'REQUESTED' | 'REGULAR' | 'RESERVED' | 'EMERGENCY' | 'MANAGER';

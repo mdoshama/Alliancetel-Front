@@ -1238,8 +1238,11 @@
             @if (p.row.storeRole === 'PRIMARY') { <span class="emp-star"><i class="bi bi-star-fill"></i></span> }
           </span>
           <span class="sb-name">{{ shortName(p.row.employeeName) }}</span>
-          @if (p.row.storeless && p.cell.type === 'WORK' && p.cell.visitStoreName) {
-            <span class="sb-visit" [style.--store-color]="p.cell.visitStoreColor"><i class="bi bi-geo-alt-fill"></i>{{ p.cell.visitStoreName }}</span>
+          @if (p.row.storeless && p.cell.type === 'WORK' && visitsLabel(p.cell)) {
+            <span class="sb-visit" [style.--store-color]="p.cell.visitStoreColor"><i class="bi bi-geo-alt-fill"></i>{{ visitsLabel(p.cell) }}</span>
+          }
+          @if (p.row.storeless && p.cell.type === 'WORK' && p.cell.tasksTotal) {
+            <span class="sb-tasks" [class.is-done]="p.cell.tasksDone === p.cell.tasksTotal"><i class="bi bi-check2-square"></i>{{ p.cell.tasksDone }}/{{ p.cell.tasksTotal }}</span>
           }
           @if ((p.row.role === 'MANAGER' || p.row.role === 'MARKET_MANAGER')) { <i class="bi bi-person-badge-fill sb-mgr" title="Manager"></i> }
           @if (p.row.trainee) { <i class="bi bi-mortarboard-fill sb-trn" title="In training"></i> }
@@ -1385,8 +1388,12 @@
                             [attr.title]="(row.storeless && cell.type === 'WORK' ? opsLabel(cell) : describe(cell)) + (outOfSubArea(row, cell) ? ' · other sub area' : '') + (canEdit() ? ' · click to change' : canRevoke(cell) ? ' · click to revoke' : '')">
                       @if (cell.type === 'WORK' && row.storeless) {
                         <span class="chip-name">Work</span>
-                        @if (cell.visitStoreName) {
-                          <span class="chip-hours chip-visit"><i class="bi bi-geo-alt-fill"></i> {{ cell.visitStoreName }}</span>
+                        @if (visitsLabel(cell); as stops) {
+                          <span class="chip-hours chip-visit"><i class="bi bi-geo-alt-fill"></i> {{ stops }}</span>
+                        }
+                        @if (cell.tasksTotal) {
+                          <span class="chip-tasks" [class.is-done]="cell.tasksDone === cell.tasksTotal"
+                                [attr.title]="cell.tasksDone + ' of ' + cell.tasksTotal + ' tasks done'"><i class="bi bi-check2-square"></i> {{ cell.tasksDone }}/{{ cell.tasksTotal }}</span>
                         }
                       } @else if (cell.type === 'WORK') {
                         <span class="chip-name">@if (cell.autoAssigned) {<i class="bi bi-arrow-left-right me-1"></i>}{{ cell.storeName ?? 'Work · no store' }}</span>
@@ -1525,7 +1532,7 @@
   </div>
 }
 
-<app-modal [open]="opsCell() !== null" [title]="opsCell()?.row?.employeeName ?? ''" (closed)="opsDay.set(null)">
+<app-modal [open]="opsCell() !== null" [size]="canChange() ? 'lg' : 'md'" [title]="opsCell()?.row?.employeeName ?? ''" (closed)="opsDay.set(null)">
   @if (opsCell(); as o) {
     <div class="ops-day-date">
       <i class="bi bi-briefcase-fill"></i>
@@ -1539,37 +1546,17 @@
                 class="is-off" (click)="opsType = 'OFF'"><i class="bi bi-moon-fill"></i>Off</button>
       </div>
     }
-    @if (opsType === 'WORK' && (opsStores().length || otherAreaStores().length)) {
-      <div class="ops-visit-label"><i class="bi bi-geo-alt-fill"></i> Store visit</div>
-      <div class="ops-visit-options" role="radiogroup" aria-label="Store visit">
-        <button type="button" role="radio" [attr.aria-checked]="opsVisit === null" class="ops-visit is-none"
-                [class.active]="opsVisit === null" (click)="opsVisit = null">None</button>
-        @for (st of opsStores(); track st.id) {
-          <button type="button" role="radio" [attr.aria-checked]="opsVisit === st.id" class="ops-visit"
-                  [class.active]="opsVisit === st.id" [style.--store-color]="st.color" (click)="opsVisit = st.id">
-            <span class="store-dot"></span>{{ st.name }}
-          </button>
-        }
-      </div>
-      @if (otherAreaStores().length) {
-        <!-- Operations and Trainers go to any store in any area. -->
-        <select class="form-select mt-2" aria-label="Store in another area" [class.border-primary]="opsVisitElsewhere() !== null"
-                [ngModel]="opsVisitElsewhere()" (ngModelChange)="opsVisit = $event">
-          <option [ngValue]="null">Another area…</option>
-          @for (g of otherAreaStores(); track g.area) {
-            <optgroup [label]="g.area">
-              @for (st of g.stores; track st.id) {
-                <option [ngValue]="st.id">{{ st.name }}</option>
-              }
-            </optgroup>
-          }
-        </select>
-      }
-    }
+    <!-- The stores they go to that day (any number, any area) and, for the schedule maker, the day's task list.
+         Kept while Work / Off is switched back and forth. -->
+    <div [hidden]="opsType !== 'WORK'">
+      <app-ops-day-plan [employeeId]="o.row.employeeId" [date]="o.cell.date"
+                        [areaId]="schedule()!.areaId" [areaName]="schedule()!.areaName" [areaStores]="schedule()!.stores"
+                        [roaming]="isRoamingRole(o.row.role)" [manager]="canChange()" [initial]="o.cell.visits ?? []" />
+    </div>
   }
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="opsDay.set(null)">Cancel</button>
-    <button type="button" class="btn btn-primary" [disabled]="working()" (click)="saveOpsDay()">
+    <button type="button" class="btn btn-primary" [disabled]="working() || !opsPlanReady()" (click)="saveOpsDay()">
       @if (working()) { <span class="spinner-border spinner-border-sm me-1"></span> }
       Save
     </button>
@@ -1965,7 +1952,7 @@
     </div>
     <div class="d-flex align-items-baseline mb-1">
       <label class="form-label mb-0" for="borrowFind">Person</label>
-      @if (!borrowLoading()) { <span class="bw-count ms-auto">{{ borrowAvailable() }} available</span> }
+      @if (!borrowLoading()) { <span class="bw-count ms-auto">{{ borrowAvailable() }} available@if (borrowOff()) { · {{ borrowOff() }} off }</span> }
     </div>
     <div class="input-group mb-2">
       <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
@@ -1988,7 +1975,8 @@
                   @if (c.employeeCode) { {{ c.employeeCode }} · }{{ c.areaName }}@if (c.homeStoreName) { · {{ c.homeStoreName }} }@if (c.phone) { · {{ formatPhone(c.phone) }} }
                 </span>
               </span>
-              <span class="bw-state" [class.is-ok]="canCome(c)">
+              <span class="bw-state" [class.is-ok]="canCome(c) && c.day !== 'OFF'" [class.is-off]="canCome(c) && c.day === 'OFF'">
+                @if (canCome(c) && c.day === 'OFF') { <i class="bi bi-moon-fill"></i> }
                 @if (borrowEmployeeId === c.employeeId) { <i class="bi bi-check-circle-fill"></i> }
                 {{ borrowState(c) }}
               </span>
@@ -2001,7 +1989,11 @@
         }
       }
     </ul>
-    <div class="form-text">They leave their own store for that day.</div>
+    @if (borrowPickedOff()) {
+      <div class="bw-off-note"><i class="bi bi-moon-fill"></i> Off that day · will work here</div>
+    } @else {
+      <div class="form-text">They leave their own store for that day.</div>
+    }
   }
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="borrowOpen.set(false)">Cancel</button>

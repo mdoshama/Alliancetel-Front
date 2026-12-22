@@ -10790,6 +10790,24 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
   &.is-ok {
     color: var(--at-green);
   }
+
+  /* Off at home that day: can still be brought in. */
+  &.is-off {
+    color: #b25000;
+  }
+}
+
+.bw-off-note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 12px;
+  background: #fff7e6;
+  color: #8a4b00;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 
@@ -11644,5 +11662,565 @@ tr.area-off td.td-actions, tr.area-off td[data-label='Status'], tr.area-off td:h
 
   .dd-week-head .dd-dots {
     font-size: 0.6rem;
+  }
+}
+
+/* ---------- Operations day plan: stores and tasks (schedule dialog) ---------- */
+.odp-block + .odp-block {
+  margin-top: 1.4rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--at-hairline, var(--at-border));
+}
+
+.odp-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+  color: var(--at-label, #1d1d1f);
+  font-size: 0.95rem;
+  font-weight: 700;
+
+  > .bi {
+    color: var(--at-primary);
+  }
+}
+
+.odp-count,
+.mt-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--at-fill, #eef0f5);
+  color: var(--at-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  &.is-done {
+    background: rgba(var(--at-green-rgb, 36, 138, 61), 0.14);
+    color: var(--at-green, #248a3d);
+  }
+}
+
+.odp-picked,
+.mt-stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+
+.odp-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.35rem 0.25rem 0.3rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--store-color, #94a3b8) 14%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--store-color, #94a3b8) 40%, #fff);
+  color: color-mix(in srgb, var(--store-color, #64748b) 70%, #000);
+  font-size: 0.84rem;
+  font-weight: 700;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.08);
+    color: inherit;
+    font-size: 0.6rem;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.18);
+    }
+  }
+}
+
+.mt-stores .odp-stop {
+  padding-right: 0.7rem;
+}
+
+.odp-stop-n {
+  display: grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--store-color, #64748b);
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.odp-stop-area,
+.odp-chip-area {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.odp-find {
+  position: relative;
+  margin-bottom: 0.6rem;
+
+  .bi {
+    position: absolute;
+    top: 50%;
+    left: 0.8rem;
+    transform: translateY(-50%);
+    color: var(--at-muted);
+    pointer-events: none;
+  }
+
+  .form-control {
+    padding-left: 2.2rem;
+    border-radius: 12px;
+  }
+}
+
+.odp-areas {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.7rem;
+  padding-bottom: 0.15rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.8rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--at-fill, #eef0f5);
+    color: var(--at-muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+
+    &.active {
+      background: var(--at-label, #1d1d1f);
+      color: #fff;
+    }
+  }
+}
+
+.odp-area-n {
+  display: grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--at-primary);
+  color: #fff;
+  font-size: 0.66rem;
+}
+
+.odp-empty {
+  color: var(--at-muted);
+  font-size: 0.85rem;
+}
+
+.odp-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.odp-task,
+.odp-new {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.odp-task-main {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.odp-new > .form-control {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.odp-task .form-control,
+.odp-new .form-control,
+.odp-task-store {
+  border-radius: 10px;
+}
+
+.odp-task-state {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 2.35rem;
+  color: #c7c7cc;
+  font-size: 1.15rem;
+
+  &.is-new {
+    color: var(--at-primary);
+  }
+}
+
+.odp-task.status-DONE .odp-task-state {
+  color: var(--at-green, #248a3d);
+}
+
+.odp-task.status-NOT_DONE .odp-task-state {
+  color: var(--at-red, #ff3b30);
+}
+
+.odp-task-store {
+  flex: 0 1 9.5rem;
+  width: auto;
+  min-width: 7rem;
+  font-size: 0.84rem;
+}
+
+.odp-task-del {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--at-muted);
+
+  &:hover {
+    background: rgba(255, 59, 48, 0.1);
+    color: var(--at-red, #ff3b30);
+  }
+}
+
+.odp-task-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.odp-task-badge,
+.mt-task-flag {
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(var(--at-green-rgb, 36, 138, 61), 0.14);
+  color: var(--at-green, #248a3d);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.odp-task.status-NOT_DONE .odp-task-badge,
+.mt-task-flag {
+  background: rgba(255, 59, 48, 0.12);
+  color: #d70015;
+}
+
+.odp-task-note {
+  color: var(--at-label, #1d1d1f);
+  overflow-wrap: anywhere;
+
+  .bi {
+    margin-right: 0.2rem;
+    color: var(--at-muted);
+    font-size: 0.85em;
+  }
+}
+
+.odp-add {
+  flex: none;
+  border-radius: 10px;
+}
+
+.odp-hint {
+  margin-top: 0.5rem;
+  color: var(--at-muted);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 575.98px) {
+  .odp-task,
+  .odp-new {
+    flex-wrap: wrap;
+  }
+
+  .odp-task-main,
+  .odp-new > .form-control {
+    flex-basis: calc(100% - 2.2rem);
+  }
+
+  .odp-task-store {
+    flex: 1 1 auto;
+    margin-left: 2.1rem;
+  }
+}
+
+/* Task progress on an Operations day (schedule makers only). */
+.chip-tasks,
+.sb-tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgba(255, 149, 0, 0.16);
+  color: #9a5b00;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &.is-done {
+    background: rgba(var(--at-green-rgb, 36, 138, 61), 0.16);
+    color: var(--at-green, #248a3d);
+  }
+}
+
+.chip-tasks {
+  margin-top: 0.15rem;
+}
+
+.sb-tasks {
+  margin-left: 0.3rem;
+}
+
+/* ---------- My tasks (profile) ---------- */
+.mt-days {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.8rem 1rem 0.2rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mt-day {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  min-width: 3.4rem;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--at-fill, #eef0f5);
+  color: var(--at-label, #1d1d1f);
+
+  &.is-today {
+    box-shadow: inset 0 0 0 2px rgba(var(--at-primary-rgb), 0.45);
+  }
+
+  &.active {
+    background: var(--at-primary);
+    box-shadow: none;
+    color: #fff;
+  }
+}
+
+.mt-day-wd {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.mt-day-n {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.mt-day-left,
+.mt-day-ok {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.2rem;
+}
+
+.mt-day-left {
+  display: grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: #ff9500;
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.mt-day-ok {
+  border-radius: 50%;
+  background: #fff;
+  color: var(--at-green, #248a3d);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.mt-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.2rem 0;
+  color: var(--at-muted);
+  font-weight: 600;
+
+  .bi {
+    font-size: 1.2rem;
+  }
+}
+
+.mt-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 1rem 0 0.2rem;
+  color: var(--at-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.mt-stores + .mt-group {
+  margin-top: 0.2rem;
+}
+
+.mt-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--at-hairline, var(--at-border));
+
+  &:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+
+.mt-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid #c7c7cc;
+  border-radius: 50%;
+  background: #fff;
+  color: #fff;
+  font-size: 1rem;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.mt-task.status-DONE .mt-check {
+  border-color: var(--at-green, #248a3d);
+  background: var(--at-green, #248a3d);
+}
+
+.mt-task.status-NOT_DONE .mt-check {
+  border-color: var(--at-red, #ff3b30);
+  background: var(--at-red, #ff3b30);
+  font-size: 0.8rem;
+}
+
+.mt-task-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.25rem;
+}
+
+.mt-task-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mt-task.status-DONE .mt-task-title {
+  color: var(--at-muted);
+  text-decoration: line-through;
+}
+
+.mt-task-flag {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+
+.mt-task-note {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--at-fill-2, #f4f5f8);
+  color: var(--at-label, #1d1d1f);
+  font-size: 0.86rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  .bi {
+    margin-right: 0.4rem;
+    color: var(--at-muted);
+  }
+}
+
+.mt-note-edit {
+  margin-top: 0.5rem;
+
+  textarea {
+    border-radius: 12px;
+  }
+}
+
+.mt-task-actions {
+  display: flex;
+  flex: none;
+  gap: 0.15rem;
+}
+
+.mt-act {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #a1a1a6;
+  font-size: 1.1rem;
+
+  &:hover {
+    background: var(--at-fill, #eef0f5);
+  }
+
+  &.active {
+    color: var(--at-primary);
+  }
+
+  &.is-no.active {
+    color: var(--at-red, #ff3b30);
   }
 }

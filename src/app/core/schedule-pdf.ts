@@ -1,5 +1,5 @@
 import { isNativeApp } from './api-base';
-import { DayHours, Schedule } from './models';
+import { DayHours, Schedule, isRoamingRole, visitNames, visitsLabel } from './models';
 import { formatDay, formatWeekRange } from './date-utils';
 import { formatTime, minOn } from './store-hours';
 import { hasSubAreas, sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from './sub-areas';
@@ -74,11 +74,15 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       ? [...s.stores].sort((a, b) => storeSubAreaRank(s, a.subAreaId) - storeSubAreaRank(s, b.subAreaId))
       : s.stores,
   };
+  // Operations people (and Trainers) have a table of their own under the team's: they aren't store staff, and their
+  // days list the stores they go to. Their tasks are never in the PDF.
+  const opsRows = s.rows.filter((r) => isRoamingRole(r.role));
+  const staff = s.rows.filter((r) => !isRoamingRole(r.role));
   // Section 1's lines: a heading before the first person of each sub area, then the people.
-  const heads = subAreaHeads(s, s.rows, 'Area-wide');
+  const heads = subAreaHeads(s, staff, 'Area-wide');
   type Line = { head: string } | { row: (typeof s.rows)[number]; n: number };
   const lines: Line[] = [];
-  s.rows.forEach((row, n) => {
+  staff.forEach((row, n) => {
     const head = heads.get(row.employeeId);
     if (head) lines.push({ head: `${head.name} · ${head.count}` });
     lines.push({ row, n });
@@ -255,11 +259,13 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
       if (cell.type === 'WORK' && row.storeless) {
         // Operations: just "Work", with the store they visit that day if they marked one.
+        // A manager acting as Operations (they stay in this table): "Work", and the stores they go to.
         const color = cell.visitStoreColor ?? '#64748B';
+        const stops = visitsLabel(cell);
         chip(px, py, pw, ph, wash(color), rgb(color));
-        write('Work', px + 8, y + h / 2 - (cell.visitStoreName ? 4.5 : 0), 8, INK, true, pw - 10);
-        if (cell.visitStoreName) {
-          write(`Visit · ${cell.visitStoreName}`, px + 8, y + h / 2 + 5.5, 7, MUTED, false, pw - 10);
+        write('Work', px + 8, y + h / 2 - (stops ? 4.5 : 0), 8, INK, true, pw - 10);
+        if (stops) {
+          write(`Visit · ${stops}`, px + 8, y + h / 2 + 5.5, 7, MUTED, false, pw - 10);
         }
       } else if (cell.type === 'WORK') {
         chip(px, py, pw, ph, wash(cell.storeColor), rgb(cell.storeColor));
@@ -288,6 +294,106 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       }
     },
   });
+
+  // ---- Operations: their own table, same days, each work day listing the stores they go to -------------------
+  if (opsRows.length) {
+    const edge = ROLE_STYLE.OPERATIONS.edge;
+    const trainers = opsRows.filter((r) => r.role === 'TRAINER').length;
+    const title = trainers === opsRows.length ? 'Trainers'
+      : trainers > 0 ? 'Compliance / Operations · Trainers' : 'Compliance / Operations';
+    /** The most stores one of their days has, so the row is tall enough to list them all. */
+    const mostStops = (row: (typeof opsRows)[number]) =>
+      Math.max(0, ...row.days.map((c) => (c.type === 'WORK' ? visitNames(c).length : 0)));
+    let oy = lastY() + 30;
+    if (oy + 30 + 32 + 24 + 9 * mostStops(opsRows[0]) > pageHeight - 40) {
+      doc.addPage();
+      oy = margin + 16;
+    }
+    doc.setFillColor(...edge);
+    doc.roundedRect(margin, oy - 11, 4, 14, 2, 2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(...INK);
+    doc.text(title, margin + 12, oy);
+    autoTable(doc, {
+      head: [['TEAM MEMBER', ...dayHeads]],
+      body: opsRows.map((row) => [row.employeeName, ...row.days.map(() => '')]),
+      startY: oy + 9,
+      margin: { left: margin, right: margin, top: margin, bottom: 34 },
+      theme: 'plain',
+      rowPageBreak: 'avoid',
+      styles: {
+        font: 'helvetica', fontSize: 9, textColor: INK, minCellHeight: 32, valign: 'middle',
+        cellPadding: { top: 4, bottom: 4, left: 8, right: 4 },
+        lineColor: GRID, lineWidth: { bottom: 0.5 },
+      },
+      headStyles: {
+        fillColor: edge, textColor: 255, fontStyle: 'bold', fontSize: 8, halign: 'center', valign: 'middle',
+        minCellHeight: 30, lineWidth: 0, cellPadding: { top: 4, bottom: 4, left: 8, right: 4 },
+      },
+      columnStyles: { 0: { cellWidth: 132 } },
+      didParseCell: (data) => {
+        if (data.section === 'head' && data.column.index === 0) data.cell.styles.halign = 'left';
+        const row = data.section === 'body' ? opsRows[data.row.index] : undefined;
+        if (row) {
+          const st = ROLE_STYLE.OPERATIONS;
+          data.cell.styles.fillColor = data.row.index % 2 === 0 ? st.fill : st.alt;
+          data.cell.styles.minCellHeight = Math.max(32, 26 + 9 * mostStops(row));
+        }
+      },
+      willDrawCell: (data) => {
+        if (data.section === 'body') data.cell.text = [];
+      },
+      didDrawCell: (data) => {
+        if (data.section !== 'body') return;
+        const row = data.row.index >= 0 ? opsRows[data.row.index] : undefined;
+        if (!row) return;
+        const { x, y, width: w, height: h } = data.cell;
+        if (data.column.index === 0) {
+          doc.setFillColor(...edge);
+          doc.rect(x, y, 4, h, 'F');
+          write(row.employeeName, x + 10, y + h / 2, 9.5, INK, true, w - 14);
+          return;
+        }
+        const cell = row.days[data.column.index - 1];
+        if (!cell) return;
+        const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
+        if (cell.type === 'WORK') {
+          const stops = cell.visits?.length
+            ? cell.visits.map((v) => ({ name: v.storeName, color: v.storeColor }))
+            : visitNames(cell).map((name) => ({ name, color: cell.visitStoreColor ?? null }));
+          const color = stops[0]?.color ?? '#64748B';
+          chip(px, py, pw, ph, wash(color), rgb(color));
+          if (stops.length === 0) {
+            write('Work', px + 8, y + h / 2, 8, INK, true, pw - 10);
+          } else {
+            // "Work", then one store per line, each with a dot in its own color.
+            write('Work', px + 8, py + 8, 8, INK, true, pw - 10);
+            stops.forEach((st, k) => {
+              const ly = py + 18.5 + k * 9;
+              doc.setFillColor(...rgb(st.color));
+              doc.circle(px + 10, ly, 1.6, 'F');
+              write(st.name, px + 15, ly, 7, INK_SOFT, false, pw - 18);
+            });
+          }
+        } else if (cell.type === 'UNSET') {
+          doc.setDrawColor(...FAINT);
+          doc.setLineWidth(0.6);
+          doc.setLineDashPattern([2, 2], 0);
+          doc.roundedRect(px, py, pw, ph, 3, 3, 'S');
+          doc.setLineDashPattern([], 0);
+          write('—', x + w / 2, y + h / 2, 9, FAINT, true, pw, 'center');
+        } else {
+          chip(px, py, pw, ph, DAY_OFF_FILL, undefined, DAY_OFF_LINE);
+          write('OFF', x + w / 2, y + h / 2, 8, AMBER_INK, true, pw - 6, 'center');
+        }
+        if (cell.changedFrom) {
+          doc.setFillColor(220, 38, 38);
+          doc.triangle(px + pw - 11, py, px + pw, py, px + pw, py + 11, 'F');
+        }
+      },
+    });
+  }
 
   // Key: each store's color and code, then Off.
   let ky = lastY() + 18;

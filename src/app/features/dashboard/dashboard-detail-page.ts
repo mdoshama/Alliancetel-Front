@@ -7,7 +7,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { addDays, formatDay, formatWeekRange, today, weekStartOf } from '../../core/date-utils';
-import { Area, DayCell, DayOffRequest, EmployeeRow, OFF_SOURCES, Schedule } from '../../core/models';
+import { Area, DayCell, DayOffRequest, EmployeeRow, OFF_SOURCES, Schedule, visitsLabel } from '../../core/models';
 import { matchesPerson, matchesSearch } from '../../core/paging';
 import { formatTime } from '../../core/store-hours';
 import { formatPhone } from '../../core/validation';
@@ -65,6 +65,7 @@ export class DashboardDetailPage implements OnInit {
 
   protected readonly views = VIEWS;
   protected readonly format = formatDay;
+  protected readonly visitsLabel = visitsLabel;
   protected readonly formatPhone = formatPhone;
   protected readonly offSources = OFF_SOURCES;
   protected readonly today = today();

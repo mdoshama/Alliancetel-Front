@@ -1,4 +1,4 @@
-import { Schedule } from './models';
+import { Schedule, visitNames } from './models';
 import { formatDay } from './date-utils';
 import { formatTime } from './store-hours';
 import { hoursOn, Rgb, rgb, ROLE_STYLE, roleKind, shade, shortName, tint } from './schedule-pdf';
@@ -55,7 +55,7 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
       // Operations people have no store: "Work", and the store they visit if they marked one.
       store: kind === 'WORK' ? (r.storeless ? 'Work' : (c.storeName ?? 'Work')) : '',
       storeColor: kind === 'WORK' ? (r.storeless ? (c.visitStoreColor ?? '#64748B') : c.storeColor) : null,
-      hours: kind !== 'WORK' ? '' : r.storeless ? (c.visitStoreName ? `Visit · ${c.visitStoreName}` : '') : span(c.opensAt, c.closesAt),
+      hours: kind !== 'WORK' ? '' : r.storeless ? (visitNames(c).length ? `Visit · ${visitNames(c).join(', ')}` : '') : span(c.opensAt, c.closesAt),
       ...(heads.has(r.employeeId) ? { group: heads.get(r.employeeId)!.name } : {}),
     };
   });

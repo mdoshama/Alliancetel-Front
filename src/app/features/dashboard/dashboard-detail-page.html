@@ -80,7 +80,7 @@
                   } @else if (p.cell.storeName) {
                     <span class="dd-store"><span class="store-dot" [style.--store-color]="p.cell.storeColor"></span>{{ p.cell.storeName }}</span>
                   } @else {
-                    <span class="dd-store">{{ p.cell.visitStoreName ? 'Visit · ' + p.cell.visitStoreName : 'Work' }}</span>
+                    <span class="dd-store">{{ visitsLabel(p.cell) ? 'Visit · ' + visitsLabel(p.cell) : 'Work' }}</span>
                   }
                   @if (hours(p.cell)) { <span class="dd-hours">{{ hours(p.cell) }}</span> }
                 </div>

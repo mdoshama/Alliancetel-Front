@@ -11,6 +11,10 @@ import {
   ApproveManyResult,
   ChangeRequest,
   VisitStore,
+  OpsDay,
+  OpsDayRequest,
+  OpsTask,
+  OpsTaskStatus,
   BorrowCandidate,
   Area,
   AreaRequest,
@@ -123,6 +127,28 @@ export class ApiService {
   /** Operations people: the store they visit on a work day (null clears it). */
   setScheduleVisit(scheduleId: number, entryId: number, storeId: number | null): Observable<Schedule> {
     return this.http.put<Schedule>(`${this.base}/schedules/${scheduleId}/entries/${entryId}/visit`, { storeId });
+  }
+
+  // Operations people: the stores they go to each day and their task lists
+
+  /** Schedule makers: someone's day as planned, with what they reported on each task. */
+  opsDay(employeeId: number, date: string): Observable<OpsDay> {
+    return this.http.get<OpsDay>(`${this.base}/ops/days/${employeeId}/${date}`);
+  }
+
+  /** Schedule makers: the day's stores and task list. The person themselves: the stores only. */
+  saveOpsDay(employeeId: number, date: string, request: OpsDayRequest): Observable<OpsDay> {
+    return this.http.put<OpsDay>(`${this.base}/ops/days/${employeeId}/${date}`, request);
+  }
+
+  /** The signed-in person's own days (stores and tasks), this week and next. */
+  myOpsDays(): Observable<OpsDay[]> {
+    return this.http.get<OpsDay[]>(`${this.base}/ops/mine`);
+  }
+
+  /** Report on a task: done, not done, a note (a null status keeps the current one). */
+  updateOpsTask(taskId: number, status: OpsTaskStatus | null, note: string | null): Observable<OpsTask> {
+    return this.http.patch<OpsTask>(`${this.base}/ops/tasks/${taskId}`, { status, note });
   }
 
   // Sub areas (groups inside a big area)

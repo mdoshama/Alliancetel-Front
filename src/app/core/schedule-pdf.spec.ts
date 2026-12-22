@@ -120,6 +120,34 @@ describe('schedule PDF', () => {
     expect(text).not.toContain('6 days');
   });
 
+  it('gives Operations people a table of their own: every store of the day, and never their tasks', async () => {
+    const week = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+    const dates = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
+    const stores = [{ id: 1, name: 'Oceanside', code: 'OCN', label: 'OCN', minStaffPerDay: 1, color: '#2563EB', address: '1 Main St',
+      hours: week.map((day) => ({ day, opensAt: '10:00:00', closesAt: '20:00:00', closed: false })) }];
+    const stop = (storeId: number, storeName: string, storeColor: string, areaName: string) =>
+      ({ storeId, storeName, storeColor, areaId: storeId > 1 ? 2 : 1, areaName });
+    const opsDay = (date: string, i: number) => i === 6
+      ? cell({ date, type: 'OFF', storeId: null, storeName: null })
+      : cell({ date, storeId: null, storeName: null, storeColor: null, opensAt: null, closesAt: null,
+        visits: i === 0
+          ? [stop(1, 'Oceanside', '#2563EB', 'San Diego'), stop(7, 'Hollywood', '#DB2777', 'Los Angeles'), stop(8, 'Burbank', '#059669', 'Los Angeles')]
+          : i === 1 ? [stop(1, 'Oceanside', '#2563EB', 'San Diego')] : [],
+        tasksDone: 1, tasksTotal: 3 });
+    const rows = [
+      { employeeId: 1, employeeName: 'Aisha Khan', role: 'EMPLOYEE', days: dates.map((date) => cell({ date })) },
+      { employeeId: 2, employeeName: 'Omar Reyes', role: 'OPERATIONS', storeless: true, days: dates.map(opsDay) },
+    ];
+    const s = { areaName: 'San Diego', weekStart: dates[0], status: 'PUBLISHED', dates, stores, rows } as unknown as Schedule;
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await (await buildSchedulePdf(s)).arrayBuffer()));
+    expect(text).toContain('Compliance / Operations');
+    expect(text.indexOf('Compliance / Operations')).toBeGreaterThan(text.indexOf('Aisha Khan'));
+    expect(text.indexOf('Omar Reyes')).toBeGreaterThan(text.indexOf('Compliance / Operations'));
+    for (const name of ['Oceanside', 'Hollywood', 'Burbank']) expect(text).toContain(name);
+    expect(text).not.toContain('1/3');
+    expect(text).not.toContain('Trainers');
+  });
+
   it('builds the PDF when a store row is too tall to fit on the rest of a page (many stores, big teams)', async () => {
     const week = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
     const dates = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];

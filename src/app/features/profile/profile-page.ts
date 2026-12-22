@@ -21,6 +21,7 @@ import {
 } from '../../core/validation';
 import { SMS_CONSENT_TEXT } from '../legal/legal-info';
 import { OwnScheduleCard } from './own-schedule-card';
+import { OpsTasksCard } from './ops-tasks-card';
 
 /**
  * My Profile: everyone sees their account details and can update their own phone number, birth date and how they
@@ -28,7 +29,7 @@ import { OwnScheduleCard } from './own-schedule-card';
  */
 @Component({
   selector: 'app-profile-page',
-  imports: [ReactiveFormsModule, RouterLink, OwnScheduleCard],
+  imports: [ReactiveFormsModule, RouterLink, OwnScheduleCard, OpsTasksCard],
   templateUrl: './profile-page.html',
 })
 export class ProfilePage implements OnInit {
@@ -38,6 +39,10 @@ export class ProfilePage implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   protected readonly roleLabels = ROLE_LABELS;
+  /** Roles that can have a day plan (stores and tasks): Operations, Trainers, and managers acting as Operations. */
+  protected hasTasks(role: string): boolean {
+    return ['OPERATIONS', 'TRAINER', 'MANAGER', 'MARKET_MANAGER'].includes(role);
+  }
   protected readonly formatPhone = formatPhone;
   protected readonly fieldError = fieldError;
   protected readonly birthDateMax = yearsAgo(BIRTH_MIN_AGE);

@@ -16,6 +16,9 @@
     </div>
   </div>
 
+  <!-- Operations people (and managers acting as Operations): the stores and task list of each of their days. -->
+  @if (hasTasks(user.role)) { <app-ops-tasks-card /> }
+
   <div class="row g-4">
     <div class="col-lg-7">
       <!-- Editable -->
