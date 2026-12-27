@@ -41,4 +41,26 @@ describe('schedule day image', () => {
     expect(m.stores[1]).toMatchObject({ closed: true, hours: 'Closed', team: [] });
     expect(m.stores[0].team.map((t) => t.name)).toEqual(['Abdul A.', 'Zakir S.', 'New P.']);
   });
+
+  it('lists a big area plainly: managers, employees, floaters, trainees, each in its own color', () => {
+    const person = (employeeId: number, employeeName: string, over: object) =>
+      ({ employeeId, employeeName, role: 'EMPLOYEE', subAreaId: null, days: [cell({}), cell({})], ...over });
+    const big = {
+      ...s,
+      subAreas: [{ id: 1, name: 'Northside' }, { id: 2, name: 'Southside' }],
+      rows: [
+        person(1, 'Zed Trainee', { trainee: true, subAreaId: 1 }),
+        person(2, 'Yara Floater', {}),
+        person(3, 'Bob Southside', { subAreaId: 2 }),
+        person(4, 'Mia Manager', { role: 'MANAGER', subAreaId: 2 }),
+        person(5, 'Adam Northside', { subAreaId: 1 }),
+      ],
+    } as unknown as Schedule;
+    const m = dayImageModel(big, 0);
+    expect(m.people.map((p) => `${p.name}:${p.role}`)).toEqual([
+      'Mia Manager:MANAGER', 'Adam Northside:EMPLOYEE', 'Bob Southside:EMPLOYEE', 'Yara Floater:FLOATER', 'Zed Trainee:TRAINEE',
+    ]);
+    expect(m.people.some((p) => 'group' in p)).toBe(false);
+    expect(m.stores[0].team.find((t) => t.name === 'Yara F.')?.role).toBe('FLOATER');
+  });
 });

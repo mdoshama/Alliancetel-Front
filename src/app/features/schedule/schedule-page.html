@@ -120,6 +120,12 @@
         <i class="bi bi-image me-1"></i> Day image
       </button>
     }
+    @if (canMergePdf()) {
+      <!-- Market Managers: the week of several areas in one PDF. -->
+      <button type="button" class="btn btn-outline-primary" [disabled]="pdfBusy() !== null" (click)="openMerge()" title="Several areas in one PDF">
+        <i class="bi bi-files me-1"></i> Areas PDF
+      </button>
+    }
     @if (schedule()?.status === 'PUBLISHED') {
       <button type="button" class="btn btn-outline-primary" [disabled]="pdfBusy() !== null" (click)="sharePdf()"
               title="Share PDF">
@@ -1699,6 +1705,29 @@
   }
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="closeEditor()">Close</button>
+  </ng-container>
+</app-modal>
+
+<app-modal [open]="mergeOpen()" [title]="'Areas in one PDF · ' + weekLabel()" (closed)="mergeOpen.set(false)">
+  <div class="d-flex justify-content-end gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-light" (click)="setMergeAll(true)">All</button>
+    <button type="button" class="btn btn-sm btn-light" (click)="setMergeAll(false)">None</button>
+  </div>
+  <div class="list-group">
+    @for (a of areas(); track a.id) {
+      <label class="list-group-item d-flex align-items-center gap-3 py-3" style="cursor: pointer">
+        <input class="form-check-input m-0" type="checkbox" [checked]="mergePick().has(a.id)" (change)="toggleMerge(a.id)" />
+        <span class="fw-semibold flex-grow-1">{{ a.name }}</span>
+        <span class="badge text-bg-light border">{{ a.employeeCount }}</span>
+      </label>
+    }
+  </div>
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="mergeOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="pdfBusy() !== null || mergePick().size === 0" (click)="downloadMerged()">
+      @if (pdfBusy() === 'merge') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-pdf me-1"></i> }
+      Download {{ mergePick().size }} in one PDF
+    </button>
   </ng-container>
 </app-modal>
 

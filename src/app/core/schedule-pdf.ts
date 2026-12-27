@@ -1,13 +1,22 @@
+import type { jsPDF } from 'jspdf';
+import type { autoTable as AutoTable } from 'jspdf-autotable';
 import { isNativeApp } from './api-base';
 import { DayHours, Schedule, isRoamingRole, visitNames, visitsLabel } from './models';
 import { formatDay, formatWeekRange } from './date-utils';
 import { formatTime, minOn } from './store-hours';
-import { hasSubAreas, sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from './sub-areas';
+import { hasSubAreas, sortRows, storeSubAreaRank, subAreaName } from './sub-areas';
 
 /** File name like "AllianceTel-San-Diego-2026-11-02.pdf" ("...-DRAFT.pdf" for a week not published yet). */
 export function schedulePdfName(s: Schedule): string {
   const area = s.areaName.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `AllianceTel-${area || 'Schedule'}-${s.weekStart}${s.status === 'DRAFT' ? '-DRAFT' : ''}.pdf`;
+}
+
+/** File name for several areas in one PDF: "AllianceTel-3-areas-2026-11-02.pdf" ("...-DRAFT.pdf" if any is a draft). */
+export function mergedPdfName(list: Schedule[]): string {
+  if (list.length === 1) return schedulePdfName(list[0]);
+  const draft = list.some((s) => s.status === 'DRAFT');
+  return `AllianceTel-${list.length}-areas-${list[0]?.weekStart ?? 'Schedule'}${draft ? '-DRAFT' : ''}.pdf`;
 }
 
 /** Each day: people working against the people the open stores need (their minimums), and the difference. */
@@ -43,16 +52,41 @@ const NAVY_2: Rgb = [30, 41, 59];
 const GRID: Rgb = [203, 213, 225];
 
 /** Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color. */
-export type RoleKind = 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'TRAINEE';
+export type RoleKind = 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'FLOATER' | 'TRAINEE';
 export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = {
   MANAGER: { fill: [219, 234, 254], alt: [204, 225, 253], edge: [29, 78, 216] },
   OPERATIONS: { fill: [224, 242, 254], alt: [207, 234, 252], edge: [3, 105, 161] },
   EMPLOYEE: { fill: [240, 253, 244], alt: [220, 247, 230], edge: [21, 128, 61] },
+  FLOATER: { fill: [255, 237, 213], alt: [254, 222, 186], edge: [194, 65, 12] },
   TRAINEE: { fill: [243, 232, 255], alt: [233, 215, 254], edge: [126, 34, 206] },
 };
 export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
   (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 'OPERATIONS'
     : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
+
+type PdfPerson = { role: string; trainee?: boolean; subAreaId?: number | null; employeeName: string };
+
+/**
+ * A person's color in the PDF. In a big area (one split into sub areas) the area's floaters, the people with no sub
+ * area, have a color of their own; everywhere else it is {@link roleKind}.
+ */
+export function pdfKind(s: Pick<Schedule, 'subAreas'>, r: Omit<PdfPerson, 'employeeName'>): RoleKind {
+  const kind = roleKind(r);
+  return kind === 'EMPLOYEE' && hasSubAreas(s) && r.subAreaId == null && r.role !== 'AREA_MANAGER' ? 'FLOATER' : kind;
+}
+
+const KIND_ORDER: RoleKind[] = ['MANAGER', 'OPERATIONS', 'EMPLOYEE', 'FLOATER', 'TRAINEE'];
+
+/**
+ * A big area's people in the PDF, as one plain list: managers on top (Market Managers first), then employees, then
+ * floaters, then trainees, A to Z inside each. No sub area headings: the row colors tell the groups apart.
+ */
+export function bigAreaRows<T extends PdfPerson>(s: Pick<Schedule, 'subAreas'>, rows: readonly T[]): T[] {
+  const rank = (r: T) => KIND_ORDER.indexOf(pdfKind(s, r)) * 2 - (r.role === 'MARKET_MANAGER' ? 1 : 0);
+  return [...rows].sort(
+    (a, b) => rank(a) - rank(b) || a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }),
+  );
+}
 
 /**
  * Builds the week as a landscape PDF for printing and sharing.
@@ -63,13 +97,63 @@ export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
  * store. Every page has a footer with page numbers. jsPDF loads only when someone asks for the PDF.
  */
 export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
-  // Team members A to Z, the same order as the schedule page.
+  return buildSchedulesPdf([s]);
+}
+
+/**
+ * Several areas' weeks in one PDF (a Market Manager's areas): each area's schedule in full, one after the other, every
+ * area starting on a new page under its own header. Pages are numbered through the whole file.
+ */
+export async function buildSchedulesPdf(list: Schedule[]): Promise<Blob> {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 28;
+  /** Which area each page belongs to, for its footer. */
+  const owner: Schedule[] = [];
+  list.forEach((s, i) => {
+    if (i > 0) doc.addPage();
+    const from = doc.getNumberOfPages();
+    drawSchedule(doc, autoTable, s);
+    for (let p = from; p <= doc.getNumberOfPages(); p++) owner[p] = s;
+  });
+
+  // ---- Footer on every page ----------------------------------------------------------------------------------
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    const s = owner[i] ?? list[0];
+    doc.setPage(i);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.6);
+    doc.line(margin, pageHeight - 24, pageWidth - margin, pageHeight - 24);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...ACCENT);
+    doc.text('AllianceTel', margin, pageHeight - 12);
+    const brandW = doc.getTextWidth('AllianceTel ');
+    doc.setTextColor(...INK_SOFT);
+    doc.setFont('helvetica', 'normal');
+    if (s) {
+      doc.text(`Enterprise Suite  ·  ${s.areaName}  ·  ${formatWeekRange(s.weekStart)}${s.status === 'DRAFT' ? '  ·  DRAFT' : ''}`,
+        margin + brandW, pageHeight - 12);
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Page ${i} of ${pages}`, pageWidth - margin, pageHeight - 12, { align: 'right' });
+  }
+
+  return doc.output('blob');
+}
+
+/** One area's week, drawn from the top of the document's current page (see {@link buildSchedulePdf}). */
+function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): void {
   // Managers first, then employees, then trainees; A to Z within each (the same order as the schedule page).
-  // An area split into sub areas reads sub area by sub area (people and stores), each group under its name.
+  // A big area (split into sub areas) is one plain list too: managers, employees, floaters, trainees, each group in
+  // its own color. Its stores still read sub area by sub area.
   const split = hasSubAreas(s);
   s = {
     ...s,
-    rows: sortRows(s, s.rows),
+    rows: split ? bigAreaRows(s, s.rows) : sortRows(s, s.rows),
     stores: split
       ? [...s.stores].sort((a, b) => storeSubAreaRank(s, a.subAreaId) - storeSubAreaRank(s, b.subAreaId))
       : s.stores,
@@ -78,21 +162,8 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   // days list the stores they go to. Their tasks are never in the PDF.
   const opsRows = s.rows.filter((r) => isRoamingRole(r.role));
   const staff = s.rows.filter((r) => !isRoamingRole(r.role));
-  // Section 1's lines: a heading before the first person of each sub area, then the people.
-  const heads = subAreaHeads(s, staff, 'Area-wide');
-  type Line = { head: string } | { row: (typeof s.rows)[number]; n: number };
-  const lines: Line[] = [];
-  staff.forEach((row, n) => {
-    const head = heads.get(row.employeeId);
-    if (head) lines.push({ head: `${head.name} · ${head.count}` });
-    lines.push({ row, n });
-  });
-  const personOn = (index: number) => {
-    const line = index >= 0 ? lines[index] : undefined;
-    return line && 'row' in line ? line : undefined;
-  };
-  const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const kindOf = (r: (typeof s.rows)[number]) => pdfKind(s, r);
+  const personOn = (index: number) => (index >= 0 && staff[index] ? { row: staff[index], n: index } : undefined);
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 28;
@@ -201,11 +272,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   // ---- Section 1 table ---------------------------------------------------------------------------------------
   autoTable(doc, {
     head: [['TEAM MEMBER', ...dayHeads]],
-    body: lines.map((line) =>
-      'row' in line
-        ? [line.row.employeeName, ...line.row.days.map(() => '')]
-        : [{ content: line.head.toUpperCase(), colSpan: s.dates.length + 1 }],
-    ),
+    body: staff.map((row) => [row.employeeName, ...row.days.map(() => '')]),
     startY: top + 6,
     margin: { left: margin, right: margin, top: margin, bottom: 34 },
     theme: 'plain',
@@ -224,17 +291,11 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
     didParseCell: (data) => {
       if (data.section === 'head' && data.column.index === 0) data.cell.styles.halign = 'left';
       if (data.section === 'body') {
-        // Each role has its own row color (managers blue, employees green, trainees purple), alternating shades.
+        // Each group has its own row color (managers blue, employees green, floaters orange, trainees purple),
+        // alternating shades.
         const p = personOn(data.row.index);
-        if (!p) {
-          // A sub area's heading: a slim dark bar across the week.
-          Object.assign(data.cell.styles, {
-            fillColor: NAVY_2, textColor: 255, fontStyle: 'bold', fontSize: 8, minCellHeight: 18, halign: 'left',
-            cellPadding: { top: 4, bottom: 4, left: 10, right: 4 },
-          });
-          return;
-        }
-        const st = ROLE_STYLE[roleKind(p.row)];
+        if (!p) return;
+        const st = ROLE_STYLE[kindOf(p.row)];
         data.cell.styles.fillColor = p.n % 2 === 0 ? st.fill : st.alt;
       }
     },
@@ -249,7 +310,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       if (!row) return;
       if (data.column.index === 0) {
         // Solid role-colored edge and the name; the color alone shows the role.
-        doc.setFillColor(...ROLE_STYLE[roleKind(row)].edge);
+        doc.setFillColor(...ROLE_STYLE[kindOf(row)].edge);
         doc.rect(x, y, 4, h, 'F');
         write(row.employeeName, x + 10, y + h / 2, 9.5, INK, true, w - 14);
         return;
@@ -420,11 +481,13 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
   doc.setTextColor(...INK);
   doc.text('KEY', kx, ky + 1);
   kx += doc.getTextWidth('KEY') + 12;
-  const kinds: RoleKind[] = ['MANAGER', 'OPERATIONS', 'EMPLOYEE', 'TRAINEE'];
-  for (const k of kinds) {
-    if (s.rows.some((r) => roleKind(r) === k)) {
+  const kindLabel: Record<RoleKind, string> = {
+    MANAGER: 'Manager', EMPLOYEE: 'Employee', FLOATER: 'Floater', TRAINEE: 'Trainee', OPERATIONS: 'Operations / Trainer',
+  };
+  for (const k of ['MANAGER', 'EMPLOYEE', 'FLOATER', 'TRAINEE', 'OPERATIONS'] as RoleKind[]) {
+    if (s.rows.some((r) => kindOf(r) === k)) {
       const st = ROLE_STYLE[k];
-      key(k === 'MANAGER' ? 'Manager' : k === 'OPERATIONS' ? 'Operations / Trainer' : k === 'TRAINEE' ? 'Trainee' : 'Employee', st.fill, st.edge);
+      key(kindLabel[k], st.fill, st.edge);
     }
   }
   for (const st of s.stores) {
@@ -454,7 +517,7 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
     // Each cell lists that day's hours and team; the text is drawn by hand below so the hours stand out.
     const teams = s.stores.map((st) => s.dates.map((_, i) => s.rows
       .filter((r) => r.days[i]?.type === 'WORK' && r.days[i]?.storeId === st.id)
-      .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[roleKind(r)].edge }))));
+      .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[kindOf(r)].edge }))));
     autoTable(doc, {
       head: [['STORE', ...dayHeads]],
       body: stores.map((st) => [st.title, ...st.days]),
@@ -588,29 +651,6 @@ export async function buildSchedulePdf(s: Schedule): Promise<Blob> {
       lines.forEach((line, k) => doc.text(line, x + 26, y + 33 + k * 11));
     });
   }
-
-  // ---- Footer on every page ----------------------------------------------------------------------------------
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    doc.setDrawColor(...LINE);
-    doc.setLineWidth(0.6);
-    doc.line(margin, pageHeight - 24, pageWidth - margin, pageHeight - 24);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(...INK_SOFT);
-    doc.setTextColor(...ACCENT);
-    doc.text('AllianceTel', margin, pageHeight - 12);
-    const brandW = doc.getTextWidth('AllianceTel ');
-    doc.setTextColor(...INK_SOFT);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Enterprise Suite  ·  ${s.areaName}  ·  ${formatWeekRange(s.weekStart)}${draft ? '  ·  DRAFT' : ''}`,
-      margin + brandW, pageHeight - 12);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Page ${i} of ${pages}`, pageWidth - margin, pageHeight - 12, { align: 'right' });
-  }
-
-  return doc.output('blob');
 }
 
 /** Each store's line in the PDF: name and code, then each day's hours and the people working there. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DayCell, Schedule } from './models';
-import { buildSchedulePdf, schedulePdfName, shade, storeDetails, tint, workingVsNeeded } from './schedule-pdf';
+import { bigAreaRows, buildSchedulePdf, buildSchedulesPdf, mergedPdfName, pdfKind, schedulePdfName, shade, storeDetails, tint, workingVsNeeded } from './schedule-pdf';
 
 const cell = (over: Partial<DayCell>): DayCell =>
   ({
@@ -164,5 +164,56 @@ describe('schedule PDF', () => {
     const s = { areaName: 'Big Area', weekStart: dates[0], status: 'DRAFT', dates, stores, rows } as unknown as Schedule;
     const pdf = await buildSchedulePdf(s);
     expect(pdf.size).toBeGreaterThan(1000);
+  });
+
+  it('lists a big area plainly: managers, employees, floaters, trainees, with no sub area headings', async () => {
+    const week = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+    const dates = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
+    const subAreas = [{ id: 1, name: 'Northside' }, { id: 2, name: 'Southside' }];
+    const stores = [{ id: 1, name: 'Oceanside', code: 'OCN', label: 'OCN', minStaffPerDay: 1, color: '#2563EB', address: '1 Main St',
+      subAreaId: 1, hours: week.map((day) => ({ day, opensAt: '10:00:00', closesAt: '20:00:00', closed: false })) }];
+    const person = (employeeId: number, employeeName: string, over: object) =>
+      ({ employeeId, employeeName, role: 'EMPLOYEE', subAreaId: null, days: dates.map((date) => cell({ date })), ...over });
+    const rows = [
+      person(1, 'Zed Trainee', { trainee: true, subAreaId: 1 }),
+      person(2, 'Yara Floater', {}),
+      person(3, 'Bob Southside', { subAreaId: 2 }),
+      person(4, 'Mia Manager', { role: 'MANAGER', subAreaId: 2 }),
+      person(5, 'Adam Northside', { subAreaId: 1 }),
+      person(6, 'Nora Market', { role: 'MARKET_MANAGER' }),
+    ];
+    const s = { areaName: 'LA', weekStart: dates[0], status: 'DRAFT', dates, stores, rows, subAreas } as unknown as Schedule;
+    expect(bigAreaRows(s, rows).map((r) => r.employeeName)).toEqual([
+      'Nora Market', 'Mia Manager', 'Adam Northside', 'Bob Southside', 'Yara Floater', 'Zed Trainee',
+    ]);
+    expect(rows.map((r) => pdfKind(s, r))).toEqual(['TRAINEE', 'FLOATER', 'EMPLOYEE', 'MANAGER', 'EMPLOYEE', 'MANAGER']);
+    // An area that isn't split has no floater color.
+    expect(pdfKind({ subAreas: [] }, rows[1])).toBe('EMPLOYEE');
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await (await buildSchedulePdf(s)).arrayBuffer()));
+    expect(text).toContain('Floater');
+    expect(text).not.toContain('AREA-WIDE');
+    expect(text).not.toContain('NORTHSIDE \\267');
+    expect(text.indexOf('Mia Manager')).toBeLessThan(text.indexOf('Adam Northside'));
+    expect(text.indexOf('Bob Southside')).toBeLessThan(text.indexOf('Yara Floater'));
+    expect(text.indexOf('Yara Floater')).toBeLessThan(text.indexOf('Zed Trainee'));
+  });
+
+  it('puts several areas in one PDF, each starting on its own page', async () => {
+    const week = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+    const dates = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
+    const area = (areaName: string, status: string, who: string) => ({
+      areaName, weekStart: dates[0], status, dates,
+      stores: [{ id: 1, name: areaName + ' Store', code: 'S1', label: 'S1', minStaffPerDay: 1, color: '#2563EB', address: '1 Main St',
+        hours: week.map((day) => ({ day, opensAt: '10:00:00', closesAt: '20:00:00', closed: false })) }],
+      rows: [{ employeeId: 1, employeeName: who, role: 'EMPLOYEE', days: dates.map((date) => cell({ date })) }],
+    }) as unknown as Schedule;
+    const list = [area('LA', 'PUBLISHED', 'Aisha Khan'), area('San Diego', 'DRAFT', 'Daniel Kim')];
+    expect(mergedPdfName(list)).toBe('AllianceTel-2-areas-2026-11-09-DRAFT.pdf');
+    expect(mergedPdfName([list[0]])).toBe('AllianceTel-LA-2026-11-09.pdf');
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await (await buildSchedulesPdf(list)).arrayBuffer()));
+    expect((text.match(/\/Type \/Page\b/g) ?? []).length).toBe(4);
+    expect(text.indexOf('Daniel Kim')).toBeGreaterThan(text.indexOf('Aisha Khan'));
+    expect(text).toContain('Page 4 of 4');
+    expect(text).toContain('San Diego');
   });
 });

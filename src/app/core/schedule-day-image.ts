@@ -1,8 +1,8 @@
 import { Schedule, visitNames } from './models';
 import { formatDay } from './date-utils';
 import { formatTime } from './store-hours';
-import { hoursOn, Rgb, rgb, ROLE_STYLE, roleKind, shade, shortName, tint } from './schedule-pdf';
-import { hasSubAreas, sortRows, storeSubAreaRank, subAreaHeads } from './sub-areas';
+import { bigAreaRows, hoursOn, pdfKind, Rgb, rgb, ROLE_STYLE, RoleKind, shade, shortName, tint } from './schedule-pdf';
+import { hasSubAreas, sortRows, storeSubAreaRank } from './sub-areas';
 
 /** File name like "AllianceTel-San-Diego-2026-11-30-Mon.png". */
 export function dayImageName(s: Schedule, dayIndex: number): string {
@@ -13,13 +13,12 @@ export function dayImageName(s: Schedule, dayIndex: number): string {
 
 export interface DayImagePerson {
   name: string;
-  role: 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'TRAINEE';
+  /** Their row color; FLOATER only in a big area (someone with no sub area). */
+  role: RoleKind;
   kind: 'WORK' | 'OFF' | 'UNSET';
   store: string;
   storeColor: string | null;
   hours: string;
-  /** Areas split into sub areas: the heading drawn above this person (the first of their sub area). */
-  group?: string;
 }
 
 export interface DayImageStore {
@@ -33,13 +32,13 @@ export interface DayImageStore {
 
 /**
  * One day of the week, ready to draw: everyone (managers, then employees, then trainees, A to Z) with their store
- * or OFF, and every store with its hours and team. The same order and wording as the schedule PDF. An area split
- * into sub areas lists people and stores sub area by sub area.
+ * or OFF, and every store with its hours and team. The same order, colors and wording as the schedule PDF. A big
+ * area (split into sub areas) is one plain list: managers, employees, floaters, trainees, each group in its own
+ * color; its stores still read sub area by sub area.
  */
 export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, string]; people: DayImagePerson[]; stores: DayImageStore[] } {
   const date = s.dates[dayIndex];
-  const rows = sortRows(s, s.rows);
-  const heads = subAreaHeads(s, rows, 'Area-wide');
+  const rows = hasSubAreas(s) ? bigAreaRows(s, s.rows) : sortRows(s, s.rows);
   const storeList = hasSubAreas(s)
     ? [...s.stores].sort((a, b) => storeSubAreaRank(s, a.subAreaId) - storeSubAreaRank(s, b.subAreaId))
     : s.stores;
@@ -50,13 +49,12 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
     const kind = c?.type === 'WORK' ? 'WORK' : c?.type === 'UNSET' || !c ? 'UNSET' : 'OFF';
     return {
       name: r.employeeName,
-      role: roleKind(r),
+      role: pdfKind(s, r),
       kind,
       // Operations people have no store: "Work", and the store they visit if they marked one.
       store: kind === 'WORK' ? (r.storeless ? 'Work' : (c.storeName ?? 'Work')) : '',
       storeColor: kind === 'WORK' ? (r.storeless ? (c.visitStoreColor ?? '#64748B') : c.storeColor) : null,
       hours: kind !== 'WORK' ? '' : r.storeless ? (visitNames(c).length ? `Visit · ${visitNames(c).join(', ')}` : '') : span(c.opensAt, c.closesAt),
-      ...(heads.has(r.employeeId) ? { group: heads.get(r.employeeId)!.name } : {}),
     };
   });
   const stores = storeList.map((st): DayImageStore => {
@@ -70,7 +68,7 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
       hours: closed ? 'Closed' : span(h.opensAt, h.closesAt) || 'Open',
       team: closed ? [] : rows
         .filter((r) => r.days[dayIndex]?.type === 'WORK' && r.days[dayIndex]?.storeId === st.id)
-        .map((r) => ({ name: shortName(r.employeeName), role: roleKind(r) })),
+        .map((r) => ({ name: shortName(r.employeeName), role: pdfKind(s, r) })),
     };
   });
   return {
@@ -104,9 +102,7 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
   // The area's name sits above both tables.
   const titleH = 84, top = pad + titleH;
   const storeH = (st: DayImageStore) => Math.max(144, 96 + 32 * Math.max(1, st.team.length));
-  // A sub area's heading above its first person.
-  const groupH = 58;
-  const leftH = headH + people.length * rowH + people.filter((p) => p.group).length * groupH;
+  const leftH = headH + people.length * rowH;
   const rightH = stores.length ? headH + stores.reduce((n, st) => n + storeH(st), 0) : 0;
   const width = pad * 2 + tableW + (stores.length ? gap + tableW : 0);
   const height = top + pad + Math.max(leftH, rightH);
@@ -175,12 +171,6 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
   let py = top + headH;
   people.forEach((p, i) => {
     const x = pad;
-    if (p.group) {
-      g.fillStyle = css([30, 41, 59]);
-      g.fillRect(x, py, tableW, groupH);
-      text(p.group.toUpperCase(), x + 27, py + groupH / 2 + 1, 24, [255, 255, 255], tableW - 54);
-      py += groupH;
-    }
     const y = py, mid = y + rowH / 2;
     py += rowH;
     const st = ROLE_STYLE[p.role];

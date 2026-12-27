@@ -44,7 +44,7 @@ import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { EmergencyRequest } from '../day-off/emergency-request';
 import { OpsDayPlan } from './ops-day-plan';
-import { buildSchedulePdf, downloadBlob, schedulePdfName, sharePdf, workingVsNeeded, shareFile } from '../../core/schedule-pdf';
+import { buildSchedulePdf, buildSchedulesPdf, downloadBlob, mergedPdfName, schedulePdfName, sharePdf, workingVsNeeded, shareFile } from '../../core/schedule-pdf';
 import { buildDayImage, dayImageName } from '../../core/schedule-day-image';
 import { sortRows, storeSubAreaRank, subAreaHeads, subAreaName } from '../../core/sub-areas';
 import { guestRows, withGuests } from '../../core/schedule-guests';
@@ -2570,7 +2570,7 @@ export class SchedulePage implements OnInit {
 
   // ---------- PDF ----------
 
-  protected readonly pdfBusy = signal<'download' | 'share' | null>(null);
+  protected readonly pdfBusy = signal<'download' | 'share' | 'merge' | null>(null);
 
   protected async downloadPdf(): Promise<void> {
     const s = this.schedule();
@@ -2580,6 +2580,60 @@ export class SchedulePage implements OnInit {
     this.pdfBusy.set('download');
     try {
       await downloadBlob(await buildSchedulePdf(withGuests(s)), schedulePdfName(s));
+    } catch {
+      this.toast.error("Couldn't create the PDF. Please try again.");
+    } finally {
+      this.pdfBusy.set(null);
+    }
+  }
+
+  // ---------- Several areas in one PDF (Market Managers and admins) ----------
+
+  /** Market Managers (and admins) with more than one area: the week's schedules of the areas they pick, in one PDF. */
+  protected readonly canMergePdf = computed(() => this.auth.isAreaAdmin() && this.areas().length > 1);
+  protected readonly mergeOpen = signal(false);
+  /** The areas ticked for the merged PDF. */
+  protected readonly mergePick = signal<ReadonlySet<number>>(new Set());
+
+  protected openMerge(): void {
+    this.mergePick.set(new Set(this.areas().map((a) => a.id)));
+    this.mergeOpen.set(true);
+  }
+
+  protected toggleMerge(id: number): void {
+    const next = new Set(this.mergePick());
+    if (!next.delete(id)) next.add(id);
+    this.mergePick.set(next);
+  }
+
+  protected setMergeAll(on: boolean): void {
+    this.mergePick.set(new Set(on ? this.areas().map((a) => a.id) : []));
+  }
+
+  /**
+   * One PDF with every picked area's week, area after area. The area open on the page goes in as it is shown (the
+   * tab in view); the others with their main schedule. Areas with no schedule that week are left out, and named.
+   */
+  protected async downloadMerged(): Promise<void> {
+    const picked = this.areas().filter((a) => this.mergePick().has(a.id));
+    if (picked.length === 0 || this.pdfBusy()) return;
+    const week = this.weekStart();
+    const shown = this.schedule();
+    this.pdfBusy.set('merge');
+    try {
+      const found = await Promise.all(picked.map((a) =>
+        shown && shown.areaId === a.id && shown.weekStart === week
+          ? Promise.resolve<Schedule | null>(shown)
+          : firstValueFrom(this.api.schedule(a.id, week)).catch(() => null)));
+      const list = found.filter((s): s is Schedule => !!s).map((s) => withGuests(s));
+      if (list.length === 0) {
+        this.toast.error('No schedule made yet for this week.');
+        return;
+      }
+      await downloadBlob(await buildSchedulesPdf(list), mergedPdfName(list));
+      this.mergeOpen.set(false);
+      const missing = picked.filter((_, i) => !found[i]).map((a) => a.name);
+      if (missing.length) this.toast.info(`No schedule yet, left out: ${missing.join(', ')}`);
     } catch {
       this.toast.error("Couldn't create the PDF. Please try again.");
     } finally {
