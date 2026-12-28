@@ -831,6 +831,18 @@ export interface Schedule {
   visitors?: ScheduleVisitor[];
   /** People brought in from other areas to cover a store here for a day (they count at that store). */
   borrowed?: BorrowedShift[];
+  /** The rest of the week of the people in `borrowed`: where they work, or that they are off, when they aren't here. */
+  guestDays?: GuestDay[];
+}
+
+/** One day of someone brought in from another area, away from this area. `storeName` is null for work with no store. */
+export interface GuestDay {
+  employeeId: number;
+  date: string;
+  off: boolean;
+  storeName: string | null;
+  areaName: string | null;
+  storeColor: string | null;
 }
 
 export interface BorrowedShift {

@@ -248,4 +248,28 @@ describe('schedule PDF', () => {
     expect(st.days[0]).not.toContain('Omar');
     expect(guest.days.map((c) => isBlankDay(guest, c))).toEqual([true, false]);
   });
+
+  it('shows a guest\'s whole week here too: their own store and area, or OFF, on the days they are not here', () => {
+    const dates = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12'];
+    const s = {
+      dates,
+      stores: [{ id: 1, name: 'Oceanside', code: 'OCN', color: '#2563EB',
+        hours: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'].map((day) => ({ day, opensAt: '10:00:00', closesAt: '20:00:00', closed: false })) }],
+      rows: [],
+      borrowed: [{ id: 9, employeeId: 7, employeeName: 'Omar Reyes', homeAreaName: 'Los Angeles', date: dates[1], storeId: 1,
+        storeName: 'Oceanside', storeColor: '#2563EB' }],
+      guestDays: [
+        { employeeId: 7, date: dates[0], off: false, storeName: 'Hollywood', areaName: 'Los Angeles', storeColor: '#DB2777' },
+        { employeeId: 7, date: dates[2], off: true, storeName: null, areaName: null, storeColor: null },
+      ],
+    } as unknown as Schedule;
+    const guest = withGuests(s).rows[0];
+    expect(guest.days.map((c) => c.type)).toEqual(['WORK', 'WORK', 'OFF', 'UNSET']);
+    expect(awayAt(guest.days[0])).toEqual({ store: 'Hollywood', area: 'Los Angeles' });
+    expect(awayAt(guest.days[1])).toBeNull();
+    expect(guest.days.map((c) => isBlankDay(guest, c))).toEqual([false, false, false, true]);
+    // Only the day here counts at this area's store.
+    const [st] = storeDetails(withGuests(s));
+    expect(st.days.map((d) => d.includes('Omar'))).toEqual([false, true, false, false]);
+  });
 });

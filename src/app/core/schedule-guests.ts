@@ -1,4 +1,4 @@
-import { BorrowedShift, DayCell, EmployeeRow, Schedule } from './models';
+import { BorrowedShift, DayCell, EmployeeRow, GuestDay, Schedule } from './models';
 
 /** Someone brought in from another area, as one line of the week: the store on each day they cover, nothing else. */
 export interface GuestRow {
@@ -29,12 +29,14 @@ export function guestRows(s: Pick<Schedule, 'dates' | 'borrowed'>): GuestRow[] {
 
 /**
  * The schedule with the people brought in from other areas added as rows of their own, for the PDF and the day image:
- * on the days they cover a store they work there, the other days are blank. `onlyDay` keeps just the people here that
- * day (the day image shows one day).
+ * on the days they cover a store they work there; the other days say where they are instead (their own store and
+ * area, or OFF), the same as their home schedule, and stay blank only when nothing is decided there yet. `onlyDay`
+ * keeps just the people here that day (the day image shows one day).
  */
 export function withGuests(s: Schedule, onlyDay?: number): Schedule {
   const guests = guestRows(s).filter((g) => onlyDay === undefined || g.days[onlyDay] !== null);
   if (guests.length === 0) return s;
+  const elsewhere = new Map<string, GuestDay>((s.guestDays ?? []).map((d) => [`${d.employeeId}|${d.date}`, d]));
   const rows: EmployeeRow[] = guests.map((g) => ({
     // Negative, so a guest never collides with a person of this area.
     employeeId: -g.employeeId,
@@ -48,10 +50,13 @@ export function withGuests(s: Schedule, onlyDay?: number): Schedule {
     scheduledWorkDays: g.workDays,
     days: g.days.map((b, i): DayCell => {
       const hours = b ? s.stores.find((st) => st.id === b.storeId)?.hours?.[i] : undefined;
+      // Not here that day: off, or working at a store of another area (shown like on their home schedule).
+      const away = b ? undefined : elsewhere.get(`${g.employeeId}|${s.dates[i]}`);
       return {
         entryId: 0,
         date: s.dates[i],
-        type: b ? 'WORK' : 'UNSET',
+        type: b ? 'WORK' : away ? (away.off ? 'OFF' : 'WORK') : 'UNSET',
+        lentTo: away && !away.off ? [away.storeName ?? 'Work', away.areaName].filter(Boolean).join(' · ') : null,
         storeId: b?.storeId ?? null,
         storeName: b?.storeName ?? null,
         storeLabel: null,
