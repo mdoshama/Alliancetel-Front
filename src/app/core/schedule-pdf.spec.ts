@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DayCell, Schedule } from './models';
+import { awayAt, isBlankDay, withGuests } from './schedule-guests';
 import { bigAreaRows, buildSchedulePdf, buildSchedulesPdf, mergedPdfName, pdfKind, schedulePdfName, shade, storeDetails, tint, workingVsNeeded } from './schedule-pdf';
 
 const cell = (over: Partial<DayCell>): DayCell =>
@@ -215,5 +216,36 @@ describe('schedule PDF', () => {
     expect(text.indexOf('Daniel Kim')).toBeGreaterThan(text.indexOf('Aisha Khan'));
     expect(text).toContain('Page 4 of 4');
     expect(text).toContain('San Diego');
+  });
+
+  it('shows at home the store someone is covering in another area, and a guest only on the day they are here', async () => {
+    const week = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+    const dates = ['2026-11-09', '2026-11-10'];
+    const s = {
+      dates,
+      stores: [{ id: 1, name: 'Oceanside', code: 'OCN', color: '#2563EB',
+        hours: week.map((day) => ({ day, opensAt: '10:00:00', closesAt: '20:00:00', closed: false })) }],
+      rows: [
+        { employeeId: 1, employeeName: 'Aisha Khan', days: [cell({ lentTo: 'Hollywood · Los Angeles' }), cell({})] },
+        { employeeId: 2, employeeName: 'Daniel Kim', days: [cell({}), cell({})] },
+      ],
+      borrowed: [{ id: 9, employeeId: 7, employeeName: 'Omar Reyes', homeAreaName: 'Los Angeles', date: dates[1], storeId: 1,
+        storeName: 'Oceanside', storeColor: '#2563EB' }],
+    } as unknown as Schedule;
+    // At home: not on the store's team the day they are away, back the next day.
+    const [st] = storeDetails(withGuests(s));
+    expect(st.days[0]).not.toContain('Aisha');
+    expect(st.days[1]).toContain('Aisha K.');
+    expect(awayAt(s.rows[0].days[0])).toEqual({ store: 'Hollywood', area: 'Los Angeles' });
+    expect(awayAt(s.rows[0].days[1])).toBeNull();
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await (await buildSchedulePdf(
+      { ...withGuests(s), areaName: 'San Diego', weekStart: dates[0], status: 'DRAFT' } as Schedule)).arrayBuffer()));
+    expect(text).toContain('Hollywood');
+    expect(text).toContain('Los Angeles');
+    // The guest: on the team only the day they cover, their other days empty.
+    const guest = withGuests(s).rows[2];
+    expect(st.days[1]).toContain('Omar');
+    expect(st.days[0]).not.toContain('Omar');
+    expect(guest.days.map((c) => isBlankDay(guest, c))).toEqual([true, false]);
   });
 });

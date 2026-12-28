@@ -69,6 +69,28 @@ export function withGuests(s: Schedule, onlyDay?: number): Schedule {
   return { ...s, rows: [...s.rows, ...rows] };
 }
 
+/** A day left empty in the PDF and the day image: a guest's line is blank on the days they aren't here. */
+export function isBlankDay(row: Pick<EmployeeRow, 'employeeId'>, cell: Pick<DayCell, 'type'> | null | undefined): boolean {
+  return !!cell && row.employeeId < 0 && cell.type === 'UNSET';
+}
+
+/**
+ * Someone covering a store in another area that day, for their home schedule's PDF and day image: the store they are
+ * at and its area ("Hollywood · Los Angeles" is Hollywood, Los Angeles), so everyone at home knows where they are.
+ * Null on any other day.
+ */
+export function awayAt(cell: Pick<DayCell, 'lentTo'> | null | undefined): { store: string; area: string } | null {
+  const text = cell?.lentTo?.trim();
+  if (!text) return null;
+  const [store, ...rest] = text.split(' · ');
+  return { store: store.trim(), area: rest.join(' · ').trim() };
+}
+
+/** Working at that store of this area that day (someone away covering another area doesn't count). */
+export function worksAt(cell: Pick<DayCell, 'type' | 'storeId' | 'lentTo'> | null | undefined, storeId: number): boolean {
+  return cell?.type === 'WORK' && cell.storeId === storeId && !cell.lentTo;
+}
+
 /** A short tag for an area, to fit beside a name: "Los Angeles" is "LA", "Oceanside" is "Oce". */
 export function shortArea(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

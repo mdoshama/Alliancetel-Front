@@ -3,6 +3,7 @@ import type { autoTable as AutoTable } from 'jspdf-autotable';
 import { isNativeApp } from './api-base';
 import { DayHours, Schedule, isRoamingRole, visitNames, visitsLabel } from './models';
 import { formatDay, formatWeekRange } from './date-utils';
+import { awayAt, isBlankDay, worksAt } from './schedule-guests';
 import { formatTime, minOn } from './store-hours';
 import { hasSubAreas, sortRows, storeSubAreaRank, subAreaName } from './sub-areas';
 
@@ -50,6 +51,7 @@ const RED: Rgb = [185, 28, 28];
 const ACCENT: Rgb = [37, 99, 235];
 const NAVY_2: Rgb = [30, 41, 59];
 const GRID: Rgb = [203, 213, 225];
+const AWAY_FILL: Rgb = [226, 232, 240];
 
 /** Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color. */
 export type RoleKind = 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'FLOATER' | 'TRAINEE';
@@ -316,9 +318,16 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
         return;
       }
       const cell = row.days[data.column.index - 1];
-      if (!cell) return;
+      // A guest on a day they aren't here: the day stays empty.
+      if (!cell || isBlankDay(row, cell)) return;
       const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
-      if (cell.type === 'WORK' && row.storeless) {
+      const away = awayAt(cell);
+      if (away) {
+        // Covering a store in another area that day: that store and its area, in a neutral chip.
+        chip(px, py, pw, ph, AWAY_FILL, INK_SOFT);
+        write(away.store, px + 8, y + h / 2 - (away.area ? 4.5 : 0), 8, INK, true, pw - 10);
+        if (away.area) write(away.area, px + 8, y + h / 2 + 5.5, 7, MUTED, false, pw - 10);
+      } else if (cell.type === 'WORK' && row.storeless) {
         // Operations: just "Work", with the store they visit that day if they marked one.
         // A manager acting as Operations (they stay in this table): "Work", and the stores they go to.
         const color = cell.visitStoreColor ?? '#64748B';
@@ -417,7 +426,7 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
           return;
         }
         const cell = row.days[data.column.index - 1];
-        if (!cell) return;
+        if (!cell || isBlankDay(row, cell)) return;
         const px = x + 4, py = y + 4, pw = w - 8, ph = h - 8;
         if (cell.type === 'WORK') {
           const stops = cell.visits?.length
@@ -516,7 +525,7 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
     const t2 = band('Section 2 of 2', 'Schedule by store');
     // Each cell lists that day's hours and team; the text is drawn by hand below so the hours stand out.
     const teams = s.stores.map((st) => s.dates.map((_, i) => s.rows
-      .filter((r) => r.days[i]?.type === 'WORK' && r.days[i]?.storeId === st.id)
+      .filter((r) => worksAt(r.days[i], st.id))
       .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[kindOf(r)].edge }))));
     autoTable(doc, {
       head: [['STORE', ...dayHeads]],
@@ -667,7 +676,7 @@ export function storeDetails(s: Schedule): { title: string; color: string; days:
       }
       closed.push(false);
       const team = s.rows
-        .filter((r) => r.days[i]?.type === 'WORK' && r.days[i]?.storeId === st.id)
+        .filter((r) => worksAt(r.days[i], st.id))
         .map((r) => shortName(r.employeeName));
       const hours = h.opensAt && h.closesAt ? `${formatTime(h.opensAt)} – ${formatTime(h.closesAt)}` : 'Open';
       // One person per line, so a name never breaks across lines.

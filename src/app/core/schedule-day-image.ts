@@ -3,6 +3,7 @@ import { formatDay } from './date-utils';
 import { formatTime } from './store-hours';
 import { bigAreaRows, hoursOn, pdfKind, Rgb, rgb, ROLE_STYLE, RoleKind, shade, shortName, tint } from './schedule-pdf';
 import { hasSubAreas, sortRows, storeSubAreaRank } from './sub-areas';
+import { awayAt, worksAt } from './schedule-guests';
 
 /** File name like "AllianceTel-San-Diego-2026-11-30-Mon.png". */
 export function dayImageName(s: Schedule, dayIndex: number): string {
@@ -46,6 +47,11 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
     a && b ? `${formatTime(a)} – ${formatTime(b)}` : '';
   const people = rows.map((r): DayImagePerson => {
     const c = r.days[dayIndex];
+    // Covering a store in another area that day: that store, with its area under it, in a neutral color.
+    const away = awayAt(c);
+    if (away) {
+      return { name: r.employeeName, role: pdfKind(s, r), kind: 'WORK', store: away.store, storeColor: '#334155', hours: away.area };
+    }
     const kind = c?.type === 'WORK' ? 'WORK' : c?.type === 'UNSET' || !c ? 'UNSET' : 'OFF';
     return {
       name: r.employeeName,
@@ -67,7 +73,7 @@ export function dayImageModel(s: Schedule, dayIndex: number): { head: [string, s
       closed,
       hours: closed ? 'Closed' : span(h.opensAt, h.closesAt) || 'Open',
       team: closed ? [] : rows
-        .filter((r) => r.days[dayIndex]?.type === 'WORK' && r.days[dayIndex]?.storeId === st.id)
+        .filter((r) => worksAt(r.days[dayIndex], st.id))
         .map((r) => ({ name: shortName(r.employeeName), role: pdfKind(s, r) })),
     };
   });

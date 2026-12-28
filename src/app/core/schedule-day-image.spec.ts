@@ -63,4 +63,20 @@ describe('schedule day image', () => {
     expect(m.people.some((p) => 'group' in p)).toBe(false);
     expect(m.stores[0].team.find((t) => t.name === 'Yara F.')?.role).toBe('FLOATER');
   });
+
+  it('shows at home which store someone is covering in another area, and keeps them off their home store', () => {
+    const away = {
+      ...s,
+      rows: [
+        { employeeId: 1, employeeName: 'Zakir Syed', role: 'EMPLOYEE', days: [cell({ lentTo: 'Hollywood · Los Angeles' }), cell({})] },
+        { employeeId: 2, employeeName: 'Abdul Aman', role: 'EMPLOYEE', days: [cell({}), cell({})] },
+      ],
+    } as unknown as Schedule;
+    const m = dayImageModel(away, 0);
+    expect(m.people.map((p) => `${p.name}:${p.kind}:${p.store}`)).toEqual(['Abdul Aman:WORK:Tennyson', 'Zakir Syed:WORK:Hollywood']);
+    expect(m.stores[0].team.map((t) => t.name)).toEqual(['Abdul A.']);
+    expect(m.people[1].hours).toBe('Los Angeles');
+    // The next day they are back.
+    expect(dayImageModel(away, 1).people[1].store).toBe('Tennyson');
+  });
 });
