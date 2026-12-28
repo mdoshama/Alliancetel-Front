@@ -270,6 +270,12 @@ describe('schedule PDF', () => {
     expect(awayAt(guest.days[0])).toEqual({ store: 'Hollywood', area: 'Los Angeles' });
     expect(awayAt(guest.days[1])).toBeNull();
     expect(guest.days.map((c) => isBlankDay(guest, c))).toEqual([false, false, false, true]);
+    // A Market Manager brought in leads this area's schedule too, in the Market Manager's color.
+    const led = withGuests({ ...s, subAreas: [{ id: 1, name: 'North' }],
+      rows: [{ employeeId: 1, employeeName: 'Aisha Khan', role: 'MANAGER', subAreaId: 1, days: [] }],
+      borrowed: [{ ...s.borrowed![0], role: 'MARKET_MANAGER' }] } as unknown as Schedule);
+    expect(bigAreaRows(led, led.rows).map((r) => pdfKind(led, r))).toEqual(['MARKET_MANAGER', 'MANAGER']);
+    expect(pdfKind(s, guest)).toBe('EMPLOYEE');
     // Only the day here counts at this area's store.
     const [st] = storeDetails(withGuests(s));
     expect(st.days.map((d) => d.includes('Omar'))).toEqual([false, true, false, false]);

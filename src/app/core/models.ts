@@ -856,6 +856,8 @@ export interface BorrowedShift {
   storeColor: string | null;
   /** Brought in after the week was published (shown as a change). */
   addedAfterPublish?: boolean;
+  /** Their role: a Market Manager brought in still leads the PDF and day image here, in their own color. */
+  role?: Role;
 }
 
 /** Someone in another area who could be brought in on a day; `day` is what their own schedule has (null = not made). */

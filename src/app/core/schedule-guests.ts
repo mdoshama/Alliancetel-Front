@@ -5,6 +5,8 @@ export interface GuestRow {
   employeeId: number;
   employeeName: string;
   homeAreaName: string | null;
+  /** True for a Market Manager: on top of the PDF and day image here too, in the Market Manager's color. */
+  marketManager: boolean;
   /** One per date of the week: the day they cover a store here, or null. */
   days: (BorrowedShift | null)[];
   workDays: number;
@@ -18,7 +20,7 @@ export function guestRows(s: Pick<Schedule, 'dates' | 'borrowed'>): GuestRow[] {
     if (i < 0) continue;
     let g = byPerson.get(b.employeeId);
     if (!g) {
-      g = { employeeId: b.employeeId, employeeName: b.employeeName, homeAreaName: b.homeAreaName, days: s.dates.map(() => null), workDays: 0 };
+      g = { employeeId: b.employeeId, employeeName: b.employeeName, homeAreaName: b.homeAreaName, marketManager: b.role === 'MARKET_MANAGER', days: s.dates.map(() => null), workDays: 0 };
       byPerson.set(b.employeeId, g);
     }
     g.days[i] = b;
@@ -42,7 +44,7 @@ export function withGuests(s: Schedule, onlyDay?: number): Schedule {
     employeeId: -g.employeeId,
     employeeCode: '',
     employeeName: g.homeAreaName ? `${g.employeeName} (${shortArea(g.homeAreaName)})` : g.employeeName,
-    role: 'EMPLOYEE',
+    role: g.marketManager ? 'MARKET_MANAGER' : 'EMPLOYEE',
     homeStoreId: null,
     homeStoreName: null,
     storeRole: 'FLOATER',
