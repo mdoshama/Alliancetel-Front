@@ -187,11 +187,13 @@ describe('schedule PDF', () => {
     expect(bigAreaRows(s, rows).map((r) => r.employeeName)).toEqual([
       'Nora Market', 'Mia Manager', 'Adam Northside', 'Bob Southside', 'Yara Floater', 'Zed Trainee',
     ]);
-    expect(rows.map((r) => pdfKind(s, r))).toEqual(['TRAINEE', 'FLOATER', 'EMPLOYEE', 'MANAGER', 'EMPLOYEE', 'MANAGER']);
+    expect(rows.map((r) => pdfKind(s, r))).toEqual(['TRAINEE', 'FLOATER', 'EMPLOYEE', 'MANAGER', 'EMPLOYEE', 'MARKET_MANAGER']);
     // An area that isn't split has no floater color.
     expect(pdfKind({ subAreas: [] }, rows[1])).toBe('EMPLOYEE');
     const text = new TextDecoder('latin1').decode(new Uint8Array(await (await buildSchedulePdf(s)).arrayBuffer()));
     expect(text).toContain('Floater');
+    expect(text).toContain('Market Manager');
+    expect(text.indexOf('Nora Market')).toBeLessThan(text.indexOf('Mia Manager'));
     expect(text).not.toContain('AREA-WIDE');
     expect(text).not.toContain('NORTHSIDE \\267');
     expect(text.indexOf('Mia Manager')).toBeLessThan(text.indexOf('Adam Northside'));

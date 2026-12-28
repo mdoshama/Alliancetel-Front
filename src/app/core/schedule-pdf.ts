@@ -53,9 +53,14 @@ const NAVY_2: Rgb = [30, 41, 59];
 const GRID: Rgb = [203, 213, 225];
 const AWAY_FILL: Rgb = [226, 232, 240];
 
-/** Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color. */
-export type RoleKind = 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'FLOATER' | 'TRAINEE';
-export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = {
+/**
+ * Row colors by role on the schedule: a pale fill (two shades for alternating rows), a solid edge and tag color.
+ * The Market Manager stands apart from everyone: a dark navy row with a gold edge and their name in white (`text`);
+ * in a store's team list their name is dark navy (`name`), where everyone else's is their edge color.
+ */
+export type RoleKind = 'MARKET_MANAGER' | 'MANAGER' | 'OPERATIONS' | 'EMPLOYEE' | 'FLOATER' | 'TRAINEE';
+export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb; text?: Rgb; name?: Rgb }> = {
+  MARKET_MANAGER: { fill: [23, 37, 84], alt: [30, 45, 96], edge: [245, 158, 11], text: [255, 255, 255], name: [23, 37, 84] },
   MANAGER: { fill: [219, 234, 254], alt: [204, 225, 253], edge: [29, 78, 216] },
   OPERATIONS: { fill: [224, 242, 254], alt: [207, 234, 252], edge: [3, 105, 161] },
   EMPLOYEE: { fill: [240, 253, 244], alt: [220, 247, 230], edge: [21, 128, 61] },
@@ -63,7 +68,7 @@ export const ROLE_STYLE: Record<RoleKind, { fill: Rgb; alt: Rgb; edge: Rgb }> = 
   TRAINEE: { fill: [243, 232, 255], alt: [233, 215, 254], edge: [126, 34, 206] },
 };
 export const roleKind = (r: { role: string; trainee?: boolean }): RoleKind =>
-  (r.role === 'MANAGER' || r.role === 'MARKET_MANAGER') ? 'MANAGER' : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 'OPERATIONS'
+  r.role === 'MARKET_MANAGER' ? 'MARKET_MANAGER' : r.role === 'MANAGER' ? 'MANAGER' : r.role === 'OPERATIONS' || r.role === 'TRAINER' ? 'OPERATIONS'
     : r.trainee ? 'TRAINEE' : 'EMPLOYEE';
 
 type PdfPerson = { role: string; trainee?: boolean; subAreaId?: number | null; employeeName: string };
@@ -77,14 +82,14 @@ export function pdfKind(s: Pick<Schedule, 'subAreas'>, r: Omit<PdfPerson, 'emplo
   return kind === 'EMPLOYEE' && hasSubAreas(s) && r.subAreaId == null && r.role !== 'AREA_MANAGER' ? 'FLOATER' : kind;
 }
 
-const KIND_ORDER: RoleKind[] = ['MANAGER', 'OPERATIONS', 'EMPLOYEE', 'FLOATER', 'TRAINEE'];
+const KIND_ORDER: RoleKind[] = ['MARKET_MANAGER', 'MANAGER', 'OPERATIONS', 'EMPLOYEE', 'FLOATER', 'TRAINEE'];
 
 /**
- * A big area's people in the PDF, as one plain list: managers on top (Market Managers first), then employees, then
- * floaters, then trainees, A to Z inside each. No sub area headings: the row colors tell the groups apart.
+ * A big area's people in the PDF, as one plain list: the Market Manager on top, then managers, employees, floaters
+ * and trainees, A to Z inside each. No sub area headings: the row colors tell the groups apart.
  */
 export function bigAreaRows<T extends PdfPerson>(s: Pick<Schedule, 'subAreas'>, rows: readonly T[]): T[] {
-  const rank = (r: T) => KIND_ORDER.indexOf(pdfKind(s, r)) * 2 - (r.role === 'MARKET_MANAGER' ? 1 : 0);
+  const rank = (r: T) => KIND_ORDER.indexOf(pdfKind(s, r));
   return [...rows].sort(
     (a, b) => rank(a) - rank(b) || a.employeeName.localeCompare(b.employeeName, undefined, { sensitivity: 'base' }),
   );
@@ -312,9 +317,10 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
       if (!row) return;
       if (data.column.index === 0) {
         // Solid role-colored edge and the name; the color alone shows the role.
-        doc.setFillColor(...ROLE_STYLE[kindOf(row)].edge);
+        const st = ROLE_STYLE[kindOf(row)];
+        doc.setFillColor(...st.edge);
         doc.rect(x, y, 4, h, 'F');
-        write(row.employeeName, x + 10, y + h / 2, 9.5, INK, true, w - 14);
+        write(row.employeeName, x + 10, y + h / 2, 9.5, st.text ?? INK, true, w - 14);
         return;
       }
       const cell = row.days[data.column.index - 1];
@@ -491,9 +497,9 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
   doc.text('KEY', kx, ky + 1);
   kx += doc.getTextWidth('KEY') + 12;
   const kindLabel: Record<RoleKind, string> = {
-    MANAGER: 'Manager', EMPLOYEE: 'Employee', FLOATER: 'Floater', TRAINEE: 'Trainee', OPERATIONS: 'Operations / Trainer',
+    MARKET_MANAGER: 'Market Manager', MANAGER: 'Manager', EMPLOYEE: 'Employee', FLOATER: 'Floater', TRAINEE: 'Trainee', OPERATIONS: 'Operations / Trainer',
   };
-  for (const k of ['MANAGER', 'EMPLOYEE', 'FLOATER', 'TRAINEE', 'OPERATIONS'] as RoleKind[]) {
+  for (const k of ['MARKET_MANAGER', 'MANAGER', 'EMPLOYEE', 'FLOATER', 'TRAINEE', 'OPERATIONS'] as RoleKind[]) {
     if (s.rows.some((r) => kindOf(r) === k)) {
       const st = ROLE_STYLE[k];
       key(kindLabel[k], st.fill, st.edge);
@@ -526,7 +532,7 @@ function drawSchedule(doc: jsPDF, autoTable: typeof AutoTable, s: Schedule): voi
     // Each cell lists that day's hours and team; the text is drawn by hand below so the hours stand out.
     const teams = s.stores.map((st) => s.dates.map((_, i) => s.rows
       .filter((r) => worksAt(r.days[i], st.id))
-      .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[kindOf(r)].edge }))));
+      .map((r) => ({ name: shortName(r.employeeName), color: ROLE_STYLE[kindOf(r)].name ?? ROLE_STYLE[kindOf(r)].edge }))));
     autoTable(doc, {
       head: [['STORE', ...dayHeads]],
       body: stores.map((st) => [st.title, ...st.days]),

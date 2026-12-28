@@ -185,7 +185,7 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
     g.fillStyle = css(st.edge);
     g.fillRect(x, y, 13, rowH);
     rule(x, y + rowH);
-    text(p.name, x + 33, mid + 1, 31, INK, col1 - 45);
+    text(p.name, x + 33, mid + 1, 31, st.text ?? INK, col1 - 45);
     const cx = x + col1 + 12, cy = y + 12, cw = tableW - col1 - 26, ch = rowH - 24;
     if (p.kind === 'WORK') {
       box(cx, cy, cw, ch, 10, tint(p.storeColor, 0.88));
@@ -241,7 +241,7 @@ export async function buildDayImage(s: Schedule, dayIndex: number): Promise<Blob
         if (st.team.length === 0) {
           text('Nobody scheduled', dx + 4, y + 76, 24, RED, dw - 4);
         }
-        st.team.forEach((m, k) => text(m.name, dx + 4, y + 76 + k * 32, 24, ROLE_STYLE[m.role].edge, dw - 4));
+        st.team.forEach((m, k) => text(m.name, dx + 4, y + 76 + k * 32, 24, ROLE_STYLE[m.role].name ?? ROLE_STYLE[m.role].edge, dw - 4));
       }
       y += h;
     });
