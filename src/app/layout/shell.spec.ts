@@ -25,22 +25,22 @@ describe('Shell', () => {
   it('shows the AllianceTel brand and the scheduling menu to admins', async () => {
     const { el, labels } = await renderAs('ADMIN');
     expect(el.querySelector('.brand-text')?.textContent).toContain('AllianceTel');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Areas', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Payroll', 'Areas', 'Stores']);
   });
 
   it('shows managers their team but not areas or the time clock', async () => {
     const { labels } = await renderAs('MANAGER');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Payroll', 'My Pay', 'Stores']);
   });
 
   it('shows employees only their own pages', async () => {
     const { labels } = await renderAs('EMPLOYEE');
-    expect(labels).toEqual(['My Schedule', 'My Days Off', 'Stores']);
+    expect(labels).toEqual(['My Schedule', 'My Days Off', 'My Pay', 'Stores']);
   });
 
   it('shows Area Managers the schedule, their change requests and their own days off', async () => {
     const { labels } = await renderAs('AREA_MANAGER');
-    expect(labels).toEqual(['Weekly Schedule', 'Change Requests', 'My Days Off', 'Stores']);
+    expect(labels).toEqual(['Weekly Schedule', 'Change Requests', 'My Days Off', 'My Pay', 'Stores']);
   });
 
   it('switching area drops the old area from the address, so the page opens on the new one', async () => {

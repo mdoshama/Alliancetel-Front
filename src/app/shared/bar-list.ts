@@ -60,7 +60,7 @@ export interface BarItem {
 })
 export class BarList {
   readonly items = input<BarItem[]>([]);
-  readonly format = input<'count' | 'money'>('count');
+  readonly format = input<'count' | 'money' | 'percent'>('count');
   readonly label = input('');
   readonly selectable = input(false);
   readonly picked = output<number>();
@@ -78,6 +78,6 @@ export class BarList {
   });
 
   protected display(v: number): string {
-    return this.format() === 'money' ? (this.currency.transform(v) ?? '') : String(v);
+    return this.format() === 'money' ? (this.currency.transform(v) ?? '') : this.format() === 'percent' ? `${v}%` : String(v);
   }
 }

@@ -52,6 +52,14 @@ const SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: 'HR',
+    items: [
+      { label: 'Payroll', icon: 'bi-wallet2', path: '/hr', roles: ['ADMIN', 'MANAGER'] },
+      // Everyone who is paid sees their own: late days, base pay, commission.
+      { label: 'My Pay', icon: 'bi-cash-coin', path: '/my-pay', roles: ['MANAGER', 'EMPLOYEE', 'AREA_MANAGER'] },
+    ],
+  },
+  {
     title: 'Organization',
     items: [
       { label: 'Areas', icon: 'bi-geo-alt', path: '/areas', roles: ['ADMIN', 'MARKET_MANAGER'] },

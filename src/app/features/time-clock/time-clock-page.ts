@@ -5,7 +5,9 @@ import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { addDays, formatDay, today } from '../../core/date-utils';
-import { Area, OutReason, TimeClockDay, TimeClockRow, TimeClockStore } from '../../core/models';
+import { Area, OutReason, PenaltyTotal, TimeClockDay, TimeClockRow, TimeClockStore } from '../../core/models';
+import { addMinutes, companyNow, lateMinutes, latePenalty, money, ruleSummary } from '../../core/late-penalty';
+import { buildTimeClockImage, timeClockImageName } from '../../core/time-clock-image';
 import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
 import { buildTimeClockPdf, timeClockPdfName } from '../../core/time-clock-pdf';
 import { formatTime } from '../../core/store-hours';
@@ -21,7 +23,10 @@ const DAYS_AHEAD = 13;
  * Time Clock. Back office staff (and admins) watch the store cameras and clock people in: clocking in is required for
  * everyone on the published schedule, clocking out is optional. When someone can't come in (sick, emergency, no show)
  * they're taken off the day and someone else can cover; the changes go to the team with one tap. The day's sheet
- * downloads as a PDF to post in the group.
+ * downloads as a PDF or a picture to post in the group.
+ *
+ * Clocking in is two buttons: "On time" (one tap, no time to type) and "Late" (pick how late, or the time they came;
+ * the minutes and what they cost by the admin's late penalty rule show before saving).
  */
 @Component({
   selector: 'app-time-clock-page',
@@ -47,7 +52,9 @@ export class TimeClockPage implements OnInit {
   protected readonly showOthers = signal(false);
   protected readonly search = signal('');
   protected readonly filter = signal<Filter>('all');
-  protected readonly pdfBusy = signal<'download' | 'share' | null>(null);
+  protected readonly pdfBusy = signal<'download' | 'share' | 'image' | null>(null);
+  protected readonly money = money;
+  protected readonly ruleSummary = ruleSummary;
   protected readonly sending = signal(false);
   protected readonly format = formatDay;
   protected readonly hours = formatTime;
@@ -65,6 +72,29 @@ export class TimeClockPage implements OnInit {
   protected editIn = '';
   protected editOut = '';
   protected editNote = '';
+
+  /** Clocking someone in late: how late, or the time they came. */
+  protected readonly lateOpen = signal(false);
+  protected readonly lateRow = signal<TimeClockRow | null>(null);
+  protected readonly lateTime = signal('');
+  protected lateNote = '';
+  /** Minutes after opening offered as one-tap choices. */
+  protected readonly lateSteps = [5, 10, 15, 20, 30, 45, 60, 90];
+  /** What the picked time means: minutes late and what it costs by the rule. */
+  protected readonly latePreview = computed(() => {
+    const r = this.lateRow();
+    const d = this.day();
+    if (!r || !d || !this.lateTime()) return null;
+    const minutes = lateMinutes(r.opensAt, this.lateTime(), d.graceMinutes);
+    return { minutes, penalty: r.scheduled ? latePenalty(minutes, d.penaltyRule, r) : null };
+  });
+
+  /** The late penalty: the rule in force (set in Payroll) and the month's totals. */
+  protected readonly penaltyOpen = signal(false);
+  protected readonly pMonth = signal(today().slice(0, 7));
+  protected readonly pTotals = signal<PenaltyTotal[] | null>(null);
+  protected readonly pTotal = computed(() => (this.pTotals() ?? []).reduce((n, p) => n + p.total, 0));
+  protected editWaiveNote = '';
 
   /** Taking someone off the day, with who covers. */
   protected readonly outOpen = signal(false);
@@ -149,7 +179,7 @@ export class TimeClockPage implements OnInit {
     this.load();
     // Another screen clocked someone in or changed the day: show it here too (unless a dialog is open).
     this.live.on(['timeclock', 'people', 'schedule'], this.destroyRef, () => {
-      if (!this.editOpen() && !this.outOpen() && !this.placeOpen()) this.load();
+      if (!this.editOpen() && !this.outOpen() && !this.placeOpen() && !this.lateOpen() && !this.penaltyOpen()) this.load();
     });
   }
 
@@ -201,20 +231,105 @@ export class TimeClockPage implements OnInit {
 
   // ---------- Clock in / out ----------
 
-  /** Clock in right now (today) — one tap while watching the camera. */
-  protected clockInNow(r: TimeClockRow): void {
-    if (!this.day()?.today) {
+  /**
+   * On time: one tap, nothing to type. The time kept is the store's opening time (or now, today, when the store
+   * isn't open yet), so nobody on time ever shows as late.
+   */
+  protected onTime(r: TimeClockRow): void {
+    const opens = r.opensAt?.slice(0, 5) ?? null;
+    const isToday = !!this.day()?.today;
+    if (!opens && !isToday) {
       this.openEdit(r);
       return;
     }
+    const time = !opens || (isToday && companyNow() < opens) ? null : opens;
     this.busy.set(r.employeeId);
-    this.api.clockIn({ employeeId: r.employeeId, date: this.date(), storeId: r.storeId }).subscribe({
-      next: (row) => {
+    this.api.clockIn({ employeeId: r.employeeId, date: this.date(), time, storeId: r.storeId }).subscribe({
+      next: () => {
         this.busy.set(null);
-        this.toast.success(`${r.name} · in ${this.time(row.clockIn)}`);
+        this.toast.success(`${r.name} · on time`);
         this.load();
       },
       error: () => this.busy.set(null),
+    });
+  }
+
+  /** Late: pick how late (or the time they came). Starts at now, today; someone with no store hours types the time. */
+  protected openLate(r: TimeClockRow): void {
+    if (!r.opensAt) {
+      this.openEdit(r);
+      return;
+    }
+    const d = this.day();
+    const now = companyNow();
+    const first = addMinutes(r.opensAt, (d?.graceMinutes ?? 0) + 1);
+    this.lateRow.set(r);
+    this.lateTime.set(d?.today && now > first ? now : first);
+    this.lateNote = '';
+    this.lateOpen.set(true);
+  }
+
+  protected setLateStep(minutes: number): void {
+    const r = this.lateRow();
+    if (r?.opensAt) this.lateTime.set(addMinutes(r.opensAt, minutes));
+  }
+
+  protected isLateStep(minutes: number): boolean {
+    const r = this.lateRow();
+    return !!r?.opensAt && this.lateTime() === addMinutes(r.opensAt, minutes);
+  }
+
+  protected saveLate(): void {
+    const r = this.lateRow();
+    if (!r || !this.lateTime()) return;
+    this.busy.set(r.employeeId);
+    this.api
+      .clockIn({ employeeId: r.employeeId, date: this.date(), time: this.lateTime(), storeId: r.storeId, note: this.lateNote || null })
+      .subscribe({
+        next: (row) => {
+          this.busy.set(null);
+          this.lateOpen.set(false);
+          const cost = row.penalty != null ? ` · ${money(row.penalty)}` : '';
+          this.toast.success(row.minutesLate > 0 ? `${r.name} · ${row.minutesLate} min late${cost}` : `${r.name} · in ${this.time(row.clockIn)}`);
+          this.load();
+        },
+        error: () => this.busy.set(null),
+      });
+  }
+
+  /** Admins: excuse this late penalty (it stays on record, not counted), or charge it again. */
+  protected togglePenalty(r: TimeClockRow): void {
+    if (r.entryId == null || r.penalty == null) return;
+    const waive = !r.penaltyWaived;
+    this.api.waivePenalty(r.entryId, waive, waive ? this.editWaiveNote || null : null).subscribe((row) => {
+      this.editRow.set({ ...r, penaltyWaived: row.penaltyWaived, penaltyNote: row.penaltyNote });
+      this.toast.success(waive ? `${r.name} · penalty excused` : `${r.name} · penalty charged`);
+      this.load();
+    });
+  }
+
+  // ---------- Late penalty: the rule and the month ----------
+
+  protected openPenalty(): void {
+    this.pMonth.set(this.date().slice(0, 7));
+    this.penaltyOpen.set(true);
+    this.loadPenalties();
+  }
+
+  protected setPenaltyMonth(month: string): void {
+    if (!month) return;
+    this.pMonth.set(month);
+    this.loadPenalties();
+  }
+
+  private loadPenalties(): void {
+    this.pTotals.set(null);
+    const month = this.pMonth();
+    this.api.penalties(this.areaId, month).subscribe({
+      next: (list) => {
+        if (this.pMonth() === month) this.pTotals.set(list);
+      },
+      error: () => this.pTotals.set([]),
     });
   }
 
@@ -241,6 +356,7 @@ export class TimeClockPage implements OnInit {
     this.editIn = (r.clockIn ?? r.opensAt ?? '').slice(0, 5);
     this.editOut = (r.clockOut ?? '').slice(0, 5);
     this.editNote = r.note ?? '';
+    this.editWaiveNote = r.penaltyNote ?? '';
     this.editOpen.set(true);
   }
 
@@ -380,6 +496,20 @@ export class TimeClockPage implements OnInit {
       await downloadBlob(await buildTimeClockPdf(d, this.areaName()), timeClockPdfName(d, this.areaName()));
     } catch {
       this.toast.error("Couldn't create the PDF. Please try again.");
+    } finally {
+      this.pdfBusy.set(null);
+    }
+  }
+
+  /** The day's sheet as one picture: easier to save and post in a chat than a PDF. */
+  protected async downloadImage(): Promise<void> {
+    const d = this.day();
+    if (!d || this.pdfBusy()) return;
+    this.pdfBusy.set('image');
+    try {
+      await downloadBlob(await buildTimeClockImage(d, this.areaName()), timeClockImageName(d, this.areaName()));
+    } catch {
+      this.toast.error("Couldn't create the image. Please try again.");
     } finally {
       this.pdfBusy.set(null);
     }

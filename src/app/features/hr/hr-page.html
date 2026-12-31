@@ -1,0 +1,102 @@
+<!-- Payroll's three parts: penalties are live, base pay and commission come next. -->
+<div class="hr-tabs" role="tablist">
+  @for (t of tabs; track t.id) {
+    <button type="button" role="tab" class="hr-tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)">
+      <i class="bi" [class]="t.icon"></i><span>{{ t.label }}</span>
+    </button>
+  }
+</div>
+
+@if (tab() === 'penalty') {
+  <div class="tc-toolbar">
+    @if (auth.isAdmin() || areas().length > 1) {
+      <select class="form-select tc-area" [(ngModel)]="areaId" (ngModelChange)="load()" aria-label="Area">
+        @if (auth.isAdmin()) { <option [ngValue]="null">All areas</option> }
+        @for (a of areas(); track a.id) {
+          <option [ngValue]="a.id">{{ a.name }}</option>
+        }
+      </select>
+    }
+    <div class="tc-day">
+      <button type="button" class="btn tc-icon-btn" aria-label="Previous month" (click)="shiftMonth(-1)"><i class="bi bi-chevron-left"></i></button>
+      <label class="tc-day-label">
+        <span class="tc-day-name">{{ monthLabel() }}</span>
+        <input type="month" class="tc-day-input" [max]="thisMonth" [ngModel]="month()" (ngModelChange)="setMonth($event)" aria-label="Month" />
+      </label>
+      <button type="button" class="btn tc-icon-btn" aria-label="Next month" [disabled]="month() >= thisMonth" (click)="shiftMonth(1)"><i class="bi bi-chevron-right"></i></button>
+    </div>
+    <div class="tc-search">
+      <i class="bi bi-search"></i>
+      <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Find" />
+    </div>
+    <div class="d-flex gap-2 ms-auto">
+      <!-- The charts and comparisons live on their own page. -->
+      <a class="btn btn-primary rounded-pill px-3" routerLink="/hr/statistics" [queryParams]="{ area: areaId, month: month() }" title="Statistics">
+        <i class="bi bi-bar-chart-line"></i><span class="ms-1">Statistics</span>
+      </a>
+      <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="loading() || !list().length" (click)="downloadCsv()" title="Download for payroll">
+        <i class="bi bi-download"></i><span class="d-none d-sm-inline ms-1">CSV</span>
+      </button>
+    </div>
+  </div>
+
+  @if (auth.isAdmin() && rule(); as r) {
+    <!-- The whole setup: on or off, and the amount per minute late. -->
+    <app-penalty-rule-form [rule]="r" (saved)="rule.set($event)" />
+  }
+
+  <div class="tc-stats">
+    <div class="tc-stat is-red"><span class="tc-stat-value">{{ money(totals().total) }}</span><span class="tc-stat-label"><i class="bi bi-cash-coin"></i> Penalty</span></div>
+    <div class="tc-stat"><span class="tc-stat-value">{{ totals().people }}</span><span class="tc-stat-label"><i class="bi bi-people-fill"></i> People</span></div>
+    <div class="tc-stat is-amber"><span class="tc-stat-value">{{ totals().days }}</span><span class="tc-stat-label"><i class="bi bi-alarm-fill"></i> Late days</span></div>
+    <div class="tc-stat is-amber"><span class="tc-stat-value">{{ totals().minutes }}</span><span class="tc-stat-label"><i class="bi bi-stopwatch-fill"></i> Minutes</span></div>
+    <div class="tc-stat is-gray"><span class="tc-stat-value">{{ money(totals().waived) }}</span><span class="tc-stat-label"><i class="bi bi-check2-circle"></i> Excused</span></div>
+  </div>
+
+  <section class="card tc-card">
+    <header class="tc-store-head">
+      <i class="bi bi-alarm text-warning"></i>
+      <span class="tc-store-name">Late · {{ areaName() }}</span>
+      <span class="tc-muted d-none d-md-inline">{{ ruleText() }}</span>
+      <!-- The list's order -->
+      <div class="hr-sort ms-auto" role="group" aria-label="Order">
+        @for (s of sorts; track s.id) {
+          <button type="button" class="hr-sort-btn" [class.active]="sort() === s.id" (click)="sort.set(s.id)">{{ s.label }}</button>
+        }
+      </div>
+    </header>
+    @if (loading()) {
+      <div class="empty-state"><div class="spinner-border text-primary"></div></div>
+    } @else {
+      @for (p of rows(); track p.employeeId) {
+        <button type="button" class="tc-row hr-row" (click)="person.set(p)">
+          <span class="tc-avatar">{{ initials(p.name) }}</span>
+          <div class="tc-who">
+            <div class="tc-name">{{ p.name }} <span class="tc-muted">{{ p.employeeCode }}</span></div>
+            <div class="tc-tags">
+              <span class="tc-pill is-amber">{{ p.lateDays }} {{ p.lateDays === 1 ? 'day' : 'days' }}</span>
+              <span class="tc-pill is-gray">{{ p.minutes }} min</span>
+              @if (p.waived > 0) { <span class="tc-pill is-gray">{{ money(p.waived) }} excused</span> }
+              @if (areaId === null && p.areaName) { <span class="tc-muted">{{ p.areaName }}</span> }
+            </div>
+          </div>
+          <span class="hr-amount" [class.text-danger]="p.total > 0">{{ money(p.total) }}</span>
+          <i class="bi bi-chevron-right tc-muted"></i>
+        </button>
+      } @empty {
+        <div class="empty-state"><i class="bi bi-emoji-smile"></i>Nobody late</div>
+      }
+    }
+  </section>
+} @else {
+  <!-- Base pay and commission: the next parts of payroll. -->
+  <div class="card tc-card">
+    <div class="empty-state">
+      <i class="bi" [class]="tab() === 'base' ? 'bi-cash-stack' : 'bi-graph-up-arrow'"></i>
+      {{ tab() === 'base' ? 'Base pay' : 'Commission' }} · coming soon
+    </div>
+  </div>
+}
+
+<!-- One person's late days in the month -->
+<app-person-lateness [person]="person()" [month]="month()" (closed)="person.set(null)" (changed)="load()" />

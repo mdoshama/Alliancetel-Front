@@ -2,7 +2,7 @@ import { TimeClockDay, TimeClockRow } from './models';
 import { formatDay, today } from './date-utils';
 import { formatTime } from './store-hours';
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 const ACCENT: Rgb = [37, 99, 235];
 const GREEN: Rgb = [22, 128, 61];
@@ -23,6 +23,57 @@ export function attendanceStatus(r: TimeClockRow, future: boolean): { text: stri
   }
   if (r.missing) return { text: 'Not in', color: RED };
   return { text: future ? 'Scheduled' : 'Waiting', color: [110, 110, 115] };
+}
+
+/** One person's line on the attendance sheet (PDF and image). */
+export interface AttendanceLine {
+  name: string;
+  sub: string | null;
+  subColor: Rgb;
+  store: string;
+  dot: Rgb | null;
+  time: string;
+  status: { text: string; color: Rgb };
+}
+
+/** Everyone on the sheet, in order: scheduled people by store (A to Z), anyone who came in extra, then the absent. */
+export function attendanceLines(day: TimeClockDay): AttendanceLine[] {
+  const future = day.date > today();
+  const GREY: Rgb = [110, 110, 115];
+  return [
+    ...day.rows.map((r) => ({
+      name: r.name,
+      sub: r.dayNote,
+      subColor: BLUE,
+      store: r.storeName ?? '—',
+      dot: r.storeName ? hexRgb(r.storeColor) : null,
+      time: r.clockIn ? formatTime(r.clockIn) + (r.clockOut ? ` – ${formatTime(r.clockOut)}` : '') : '—',
+      status: attendanceStatus(r, future),
+    })),
+    ...day.others
+      .filter((r) => r.clockIn)
+      .map((r) => ({
+        name: r.name,
+        sub: 'Not on the schedule',
+        subColor: GREY,
+        store: r.storeName ?? '—',
+        dot: r.storeName ? hexRgb(r.storeColor) : null,
+        time: formatTime(r.clockIn) + (r.clockOut ? ` – ${formatTime(r.clockOut)}` : ''),
+        status: { text: 'Extra', color: BLUE },
+      })),
+    ...day.out.map((r) => {
+      const cover = day.rows.find((x) => x.dayNote === `Covering for ${r.name}`);
+      return {
+        name: r.name,
+        sub: cover ? `Covered by ${cover.name}` : 'No cover',
+        subColor: GREY,
+        store: cover?.storeName ?? '—',
+        dot: cover?.storeName ? hexRgb(cover.storeColor) : null,
+        time: '—',
+        status: { text: (r.dayNote ?? 'Absent').split(' · ')[0], color: RED },
+      };
+    }),
+  ];
 }
 
 /**
@@ -101,50 +152,8 @@ export async function buildTimeClockPdf(day: TimeClockDay, areaName: string | nu
   });
   y += sh + 28;
 
-  // One table for everyone: scheduled people by store (A to Z), then anyone who came in extra, then the absent.
-  type Line = {
-    name: string;
-    sub: string | null;
-    subColor: Rgb;
-    store: string;
-    dot: Rgb | null;
-    time: string;
-    status: { text: string; color: Rgb };
-  };
-  const lines: Line[] = [
-    ...day.rows.map((r) => ({
-      name: r.name,
-      sub: r.dayNote,
-      subColor: BLUE,
-      store: r.storeName ?? '—',
-      dot: r.storeName ? hexRgb(r.storeColor) : null,
-      time: r.clockIn ? formatTime(r.clockIn) + (r.clockOut ? ` – ${formatTime(r.clockOut)}` : '') : '—',
-      status: attendanceStatus(r, future),
-    })),
-    ...day.others
-      .filter((r) => r.clockIn)
-      .map((r) => ({
-        name: r.name,
-        sub: 'Not on the schedule',
-        subColor: GREY,
-        store: r.storeName ?? '—',
-        dot: r.storeName ? hexRgb(r.storeColor) : null,
-        time: formatTime(r.clockIn) + (r.clockOut ? ` – ${formatTime(r.clockOut)}` : ''),
-        status: { text: 'Extra', color: BLUE },
-      })),
-    ...day.out.map((r) => {
-      const cover = day.rows.find((x) => x.dayNote === `Covering for ${r.name}`);
-      return {
-        name: r.name,
-        sub: cover ? `Covered by ${cover.name}` : 'No cover',
-        subColor: GREY,
-        store: cover?.storeName ?? '—',
-        dot: cover?.storeName ? hexRgb(cover.storeColor) : null,
-        time: '—',
-        status: { text: (r.dayNote ?? 'Absent').split(' · ')[0], color: RED },
-      };
-    }),
-  ];
+  type Line = AttendanceLine;
+  const lines = attendanceLines(day);
 
   // Columns: Name | Store | In – Out | Status.
   const colStore = m + cw * 0.42;

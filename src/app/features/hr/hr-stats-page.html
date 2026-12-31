@@ -1,0 +1,131 @@
+<div class="tc-toolbar">
+  <a class="btn btn-light border rounded-pill px-3" routerLink="/hr" title="Back to Payroll"><i class="bi bi-chevron-left"></i> Payroll</a>
+  @if (auth.isAdmin() || areas().length > 1) {
+    <select class="form-select tc-area" [(ngModel)]="areaId" (ngModelChange)="load()" aria-label="Area">
+      @if (auth.isAdmin()) { <option [ngValue]="null">All areas</option> }
+      @for (a of areas(); track a.id) {
+        <option [ngValue]="a.id">{{ a.name }}</option>
+      }
+    </select>
+  }
+  <div class="tc-day">
+    <button type="button" class="btn tc-icon-btn" aria-label="Previous month" (click)="shiftMonth(-1)"><i class="bi bi-chevron-left"></i></button>
+    <label class="tc-day-label">
+      <span class="tc-day-name">{{ monthLabel() }}</span>
+      <input type="month" class="tc-day-input" [max]="thisMonth" [ngModel]="month()" (ngModelChange)="setMonth($event)" aria-label="Month" />
+    </label>
+    <button type="button" class="btn tc-icon-btn" aria-label="Next month" [disabled]="month() >= thisMonth" (click)="shiftMonth(1)"><i class="bi bi-chevron-right"></i></button>
+  </div>
+</div>
+
+@if (loading()) {
+  <div class="card tc-card"><div class="empty-state"><div class="spinner-border text-primary"></div></div></div>
+} @else if (summary(); as s) {
+  @if (s.clockIns === 0) {
+    <div class="card tc-card"><div class="empty-state"><i class="bi bi-clock-history"></i>No clock-ins this month</div></div>
+  } @else {
+    <!-- The month at a glance -->
+    <div class="hr-hero">
+      <div class="hr-hero-main" [class.is-good]="s.onTime >= 90" [class.is-bad]="s.onTime < 75">
+        <span class="hr-hero-value">{{ s.onTime }}%</span>
+        <span class="hr-hero-label">On time
+          @if (change(); as c) { <span class="hr-change" [class.is-worse]="c.worse" title="Against the month before"><i class="bi" [class]="c.worse ? 'bi-arrow-down-right' : 'bi-arrow-up-right'"></i>{{ c.text }}</span> }
+        </span>
+      </div>
+      <div class="tc-stats hr-hero-stats">
+        <div class="tc-stat"><span class="tc-stat-value">{{ s.clockIns }}</span><span class="tc-stat-label"><i class="bi bi-box-arrow-in-right"></i> Clock-ins</span></div>
+        <div class="tc-stat is-amber"><span class="tc-stat-value">{{ s.late }}</span><span class="tc-stat-label"><i class="bi bi-alarm-fill"></i> Late</span></div>
+        <div class="tc-stat is-amber"><span class="tc-stat-value">{{ s.average }}<small> min</small></span><span class="tc-stat-label"><i class="bi bi-stopwatch-fill"></i> Avg late</span></div>
+        <div class="tc-stat is-green"><span class="tc-stat-value">{{ s.alwaysOnTime }}<small>/{{ s.people }}</small></span><span class="tc-stat-label"><i class="bi bi-star-fill"></i> Never late</span></div>
+        <div class="tc-stat is-red"><span class="tc-stat-value">{{ money(s.total) }}</span><span class="tc-stat-label"><i class="bi bi-cash-coin"></i> Penalty</span></div>
+      </div>
+    </div>
+
+    <!-- One choice: what every chart below shows -->
+    <div class="hr-tabs" role="tablist" aria-label="Show">
+      @for (m of metrics; track m.id) {
+        <button type="button" role="tab" class="hr-tab" [class.active]="metric() === m.id" [attr.aria-selected]="metric() === m.id" (click)="metric.set(m.id)">
+          <i class="bi" [class]="m.icon"></i><span>{{ m.label }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <section class="card tc-card h-100 mb-0">
+          <header class="tc-store-head"><i class="bi bi-calendar3 text-primary"></i><span class="tc-store-name">Last 6 months</span><span class="tc-muted ms-auto">{{ metricLabel() }}</span></header>
+          <div class="hr-chart"><app-bar-list [items]="trendBars()" [format]="format()" label="Each month" [selectable]="true" (picked)="pickMonth($event)" /></div>
+        </section>
+      </div>
+      <div class="col-lg-6">
+        <section class="card tc-card h-100 mb-0">
+          <header class="tc-store-head"><i class="bi bi-calendar-week text-primary"></i><span class="tc-store-name">By weekday</span><span class="tc-muted ms-auto">{{ metricLabel() }}</span></header>
+          <div class="hr-chart"><app-bar-list [items]="weekdayBars()" [format]="format()" label="Each weekday" /></div>
+        </section>
+      </div>
+      @if (areaBars().length > 1) {
+        <div class="col-lg-6">
+          <section class="card tc-card h-100 mb-0">
+            <header class="tc-store-head"><i class="bi bi-geo-alt text-primary"></i><span class="tc-store-name">By area</span><span class="tc-muted ms-auto">{{ metricLabel() }}</span></header>
+            <div class="hr-chart"><app-bar-list [items]="areaBars()" [format]="format()" label="Each area" [selectable]="true" (picked)="pickArea($event)" /></div>
+          </section>
+        </div>
+      }
+      <div class="col-lg-6">
+        <section class="card tc-card h-100 mb-0">
+          <header class="tc-store-head"><i class="bi bi-shop text-primary"></i><span class="tc-store-name">By store</span><span class="tc-muted ms-auto">{{ metricLabel() }}</span></header>
+          <div class="hr-chart hr-chart-scroll"><app-bar-list [items]="storeBars()" [format]="format()" label="Each store" /></div>
+        </section>
+      </div>
+      <div class="col-lg-6">
+        <section class="card tc-card h-100 mb-0">
+          <header class="tc-store-head"><i class="bi bi-exclamation-triangle text-warning"></i><span class="tc-store-name">Needs attention</span><span class="tc-muted ms-auto">{{ metricLabel() }}</span></header>
+          <div class="hr-chart">
+            @if (attentionBars().length) {
+              <app-bar-list [items]="attentionBars()" [format]="format()" label="People late most" [selectable]="true" (picked)="openPerson($event)" />
+            } @else {
+              <div class="text-success fw-semibold py-3"><i class="bi bi-check-circle-fill me-1"></i>Everyone on time</div>
+            }
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Everyone by name -->
+    <section class="card tc-card mt-3">
+      <header class="tc-store-head">
+        <i class="bi bi-people text-primary"></i>
+        <span class="tc-store-name">Everyone</span>
+        <div class="tc-search ms-auto">
+          <i class="bi bi-search"></i>
+          <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Find" />
+        </div>
+      </header>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0 hr-table">
+          <thead>
+            <tr><th>Name</th><th class="text-end">Clock-ins</th><th class="text-end">On time</th><th class="text-end">Late</th><th class="text-end">Minutes</th><th class="text-end">Penalty</th></tr>
+          </thead>
+          <tbody>
+            @for (p of everyone(); track p.id) {
+              <tr class="hr-table-row" tabindex="0" (click)="openPerson(p.id)" (keydown.enter)="openPerson(p.id)">
+                <td><span class="fw-semibold">{{ p.name }}</span> <span class="tc-muted">{{ p.sub }}</span></td>
+                <td class="text-end">{{ p.clockIns }}</td>
+                <td class="text-end"><span class="tc-pill" [class.is-green]="rate(p) >= 90" [class.is-amber]="rate(p) < 90 && rate(p) >= 75" [class.is-red]="rate(p) < 75">{{ rate(p) }}%</span></td>
+                <td class="text-end">{{ p.late }}</td>
+                <td class="text-end">{{ p.minutes }}</td>
+                <td class="text-end fw-semibold" [class.text-danger]="p.total > 0">{{ money(p.total) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="tc-muted text-center py-4">Nobody</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+} @else {
+  <div class="card tc-card"><div class="empty-state"><i class="bi bi-wifi-off"></i>Couldn't load</div></div>
+}
+
+<app-person-lateness [person]="person()" [month]="month()" (closed)="person.set(null)" (changed)="load()" />

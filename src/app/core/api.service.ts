@@ -40,6 +40,10 @@ import {
   UpcomingBirthday,
   RequestWindow,
   TimeClockDay,
+  PenaltyRule,
+  PenaltyTotal,
+  TimeStats,
+  Lateness,
   OutReason,
   TimeClockRow,
   PortalMode,
@@ -386,6 +390,34 @@ export class ApiService {
   }
   deleteTime(entryId: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/time-clock/${entryId}`);
+  }
+  /** Admins set the late penalty rule (it applies to clock-ins from then on). */
+  savePenaltyRule(body: Omit<PenaltyRule, 'updatedBy' | 'updatedAt'>): Observable<PenaltyRule> {
+    return this.http.put<PenaltyRule>(`${this.base}/time-clock/penalty-rule`, body);
+  }
+  /** Admins excuse one late penalty, or charge it again. */
+  waivePenalty(entryId: number, waived: boolean, note: string | null): Observable<TimeClockRow> {
+    return this.http.post<TimeClockRow>(`${this.base}/time-clock/${entryId}/penalty`, { waived, note });
+  }
+  /** The signed-in person's own late days and penalties in a month ("2026-12"; this month when null). */
+  myLateness(month: string | null): Observable<Lateness> {
+    return this.http.get<Lateness>(`${this.base}/time-clock/mine`, { params: toParams({ month }) });
+  }
+  /** The late penalty rule in force. */
+  penaltyRule(): Observable<PenaltyRule> {
+    return this.http.get<PenaltyRule>(`${this.base}/time-clock/penalty-rule`);
+  }
+  /** Admins and the area's managers: one person's late days and penalties in a month. */
+  lateness(employeeId: number, month: string | null): Observable<Lateness> {
+    return this.http.get<Lateness>(`${this.base}/time-clock/lateness`, { params: toParams({ employeeId, month }) });
+  }
+  /** The month's timing statistics: on time and late, by area, store, weekday and person. */
+  timeStats(areaId: number | null, month: string | null): Observable<TimeStats> {
+    return this.http.get<TimeStats>(`${this.base}/time-clock/stats`, { params: toParams({ areaId, month }) });
+  }
+  /** The month's penalties: a line per person who was late. */
+  penalties(areaId: number | null, month: string | null): Observable<PenaltyTotal[]> {
+    return this.http.get<PenaltyTotal[]>(`${this.base}/time-clock/penalties`, { params: toParams({ areaId, month }) });
   }
   /** Someone scheduled isn't coming in; optionally who covers at their store. */
   markOut(body: { employeeId: number; date: string; reason: OutReason; coverEmployeeId?: number | null; note?: string | null }): Observable<void> {

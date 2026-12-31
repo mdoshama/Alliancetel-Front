@@ -30,10 +30,15 @@
       @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
       <span class="d-none d-sm-inline ms-1">PDF</span>
     </button>
+    <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="!day() || pdfBusy() !== null" (click)="downloadImage()" title="Download image">
+      @if (pdfBusy() === 'image') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-image"></i> }
+      <span class="d-none d-sm-inline ms-1">Image</span>
+    </button>
     <button type="button" class="btn btn-outline-dark rounded-pill px-3" [disabled]="!day() || pdfBusy() !== null" (click)="sharePdf()" title="Share PDF">
       @if (pdfBusy() === 'share') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-share"></i> }
       <span class="d-none d-sm-inline ms-1">Share</span>
     </button>
+    <button type="button" class="btn tc-icon-btn" title="Late penalty" [disabled]="!day()" (click)="openPenalty()"><i class="bi bi-cash-coin"></i></button>
     <button type="button" class="btn tc-icon-btn" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
   </div>
 </div>
@@ -98,7 +103,15 @@
             <div class="tc-tags">
               @if (r.clockIn) {
                 <span class="tc-pill is-green"><i class="bi bi-box-arrow-in-right"></i> {{ time(r.clockIn) }}</span>
-                @if (r.minutesLate > 0) { <span class="tc-pill is-amber">{{ r.minutesLate }} min late</span> }
+                @if (r.minutesLate > 0) {
+                  <span class="tc-pill is-amber">{{ r.minutesLate }} min late</span>
+                  @if (r.penalty !== null) {
+                    <span class="tc-pill" [class.is-red]="!r.penaltyWaived" [class.is-gray]="r.penaltyWaived" [class.tc-excused]="r.penaltyWaived"
+                          [title]="r.penaltyWaived ? 'Excused' + (r.penaltyNote ? ' · ' + r.penaltyNote : '') : 'Late penalty'">{{ money(r.penalty) }}</span>
+                  }
+                } @else {
+                  <span class="tc-pill is-green">On time</span>
+                }
                 @if (r.clockOut) { <span class="tc-pill is-gray"><i class="bi bi-box-arrow-right"></i> {{ time(r.clockOut) }} · {{ r.hoursWorked }}h</span> }
               } @else if (r.missing) {
                 <span class="tc-pill is-red"><i class="bi bi-x-circle-fill"></i> Not in</span>
@@ -113,13 +126,14 @@
           <div class="tc-actions">
             @if (canClock()) {
               @if (!r.clockIn) {
-                <button type="button" class="btn btn-success tc-clock-btn" [disabled]="busy() === r.employeeId" (click)="clockInNow(r)">
-                  @if (busy() === r.employeeId) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-box-arrow-in-right"></i> }
-                  <span>In{{ d.today ? '' : '…' }}</span>
+                <!-- Two taps cover everyone: on time (nothing to type), or late (pick how late). -->
+                <button type="button" class="btn btn-success tc-clock-btn" [disabled]="busy() === r.employeeId" (click)="onTime(r)">
+                  @if (busy() === r.employeeId) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-check-lg"></i> }
+                  <span>On time</span>
                 </button>
-                @if (d.today) {
-                  <button type="button" class="btn tc-icon-btn" title="Other time" (click)="openEdit(r)"><i class="bi bi-clock"></i></button>
-                }
+                <button type="button" class="btn btn-warning tc-clock-btn" [disabled]="busy() === r.employeeId" (click)="openLate(r)">
+                  <i class="bi bi-alarm"></i><span>Late</span>
+                </button>
               } @else {
                 @if (!r.clockOut) {
                   <button type="button" class="btn btn-outline-secondary tc-clock-btn" [disabled]="busy() === r.employeeId" (click)="clockOutNow(r)">
@@ -231,6 +245,82 @@
   <div class="card tc-card"><div class="empty-state"><div class="spinner-border text-primary"></div></div></div>
 }
 
+<!-- Late: how late, or the time they came -->
+<app-modal [open]="lateOpen()" title="Late" (closed)="lateOpen.set(false)">
+  @if (lateRow(); as r) {
+    <div class="tc-modal-who">
+      <span class="tc-avatar">{{ initials(r.name) }}</span>
+      <div>
+        <div class="fw-semibold">{{ r.name }}</div>
+        <div class="tc-muted">@if (r.storeName) { {{ r.storeName }} · }opens {{ time(r.opensAt) }}</div>
+      </div>
+    </div>
+    <div class="tc-late-steps" role="group" aria-label="Minutes late">
+      @for (m of lateSteps; track m) {
+        <button type="button" class="tc-late-step" [class.active]="isLateStep(m)" (click)="setLateStep(m)">
+          <span class="tc-late-min">+{{ m }}</span><span class="tc-muted">min</span>
+        </button>
+      }
+    </div>
+    <div class="d-flex align-items-center gap-3 mt-3">
+      <label class="fw-semibold mb-0" for="tcLate"><i class="bi bi-clock"></i> Came at</label>
+      <input id="tcLate" type="time" class="form-control form-control-lg w-auto" [ngModel]="lateTime()" (ngModelChange)="lateTime.set($event)" required />
+    </div>
+    @if (latePreview(); as p) {
+      <div class="tc-late-result" [class.is-ok]="p.minutes === 0">
+        @if (p.minutes > 0) {
+          <span class="tc-late-big">{{ p.minutes }} min late</span>
+          @if (p.penalty !== null) { <span class="tc-late-cost">{{ money(p.penalty) }}</span> }
+        } @else {
+          <span class="tc-late-big"><i class="bi bi-check-circle-fill"></i> On time</span>
+        }
+      </div>
+    }
+    <input class="form-control mt-3" maxlength="255" [(ngModel)]="lateNote" placeholder="Note" aria-label="Note" />
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="lateOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary px-4" [disabled]="!lateTime() || busy() !== null" (click)="saveLate()">Clock in</button>
+  </ng-container>
+</app-modal>
+
+<!-- Late penalty: the rule (admins) and the month's totals -->
+<app-modal [open]="penaltyOpen()" title="Late penalty" size="lg" (closed)="penaltyOpen.set(false)">
+  @if (day(); as d) {
+    <!-- The rule itself is set in Payroll (HR). -->
+    <div class="tc-rule d-flex align-items-center gap-2">
+        <i class="bi bi-cash-coin fs-5"></i><span class="fw-semibold">{{ ruleSummary(d.penaltyRule) }}</span>
+    </div>
+
+    <div class="d-flex align-items-center gap-3 mt-4 mb-2">
+      <input type="month" class="form-control w-auto" [ngModel]="pMonth()" (ngModelChange)="setPenaltyMonth($event)" aria-label="Month" />
+      <span class="tc-muted">{{ areaName() ?? 'All areas' }}</span>
+      <span class="fw-bold fs-5 ms-auto">{{ money(pTotal()) }}</span>
+    </div>
+    @if (pTotals(); as list) {
+      <div class="tc-pick-list tc-pen-list">
+        @for (p of list; track p.employeeId) {
+          <div class="tc-pen-row">
+            <span class="tc-avatar">{{ initials(p.name) }}</span>
+            <div class="flex-grow-1">
+              <div class="fw-semibold">{{ p.name }} <span class="tc-muted">{{ p.employeeCode }}</span></div>
+              <div class="tc-muted">{{ p.lateDays }} {{ p.lateDays === 1 ? 'day' : 'days' }} · {{ p.minutes }} min@if (p.waived > 0) { · {{ money(p.waived) }} excused }</div>
+            </div>
+            <span class="fw-bold" [class.text-danger]="p.total > 0">{{ money(p.total) }}</span>
+          </div>
+        } @empty {
+          <div class="empty-state py-4"><i class="bi bi-emoji-smile"></i>Nobody late</div>
+        }
+      </div>
+    } @else {
+      <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+    }
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="penaltyOpen.set(false)">Close</button>
+  </ng-container>
+</app-modal>
+
 <!-- Clock in with a time / edit times -->
 <app-modal [open]="editOpen()" [title]="editRow()?.entryId ? 'Edit times' : 'Clock in'" (closed)="editOpen.set(false)">
   @if (editRow(); as r) {
@@ -251,6 +341,26 @@
         <input id="tcNote" class="form-control" maxlength="255" [(ngModel)]="editNote" placeholder="Note" aria-label="Note" />
       </div>
     </div>
+    @if (r.penalty !== null) {
+      <!-- The late penalty on this clock-in; admins can excuse it. -->
+      <div class="tc-penalty-box" [class.is-excused]="r.penaltyWaived">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-cash-coin fs-5"></i>
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ r.minutesLate }} min late · <span [class.tc-excused]="r.penaltyWaived">{{ money(r.penalty) }}</span></div>
+            @if (r.penaltyWaived) { <div class="tc-muted">Excused@if (r.penaltyNote) { · {{ r.penaltyNote }} }</div> }
+          </div>
+          @if (day()?.canSetPenalty) {
+            <button type="button" class="btn btn-sm rounded-pill px-3" [class.btn-outline-success]="!r.penaltyWaived" [class.btn-outline-danger]="r.penaltyWaived" (click)="togglePenalty(r)">
+              {{ r.penaltyWaived ? 'Charge' : 'Excuse' }}
+            </button>
+          }
+        </div>
+        @if (day()?.canSetPenalty && !r.penaltyWaived) {
+          <input class="form-control form-control-sm mt-2" maxlength="255" [(ngModel)]="editWaiveNote" placeholder="Why excused" aria-label="Why excused" />
+        }
+      </div>
+    }
   }
   <ng-container modal-footer>
     @if (editRow()?.entryId) {

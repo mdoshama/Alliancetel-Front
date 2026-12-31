@@ -1037,6 +1037,93 @@ export interface TimeClockRow {
   dayNote: string | null;
   /** Their day changed and the team hasn't been sent the change yet. */
   changed: boolean;
+  /** What being late cost (kept from clock-in); null when nothing was charged. */
+  penalty: number | null;
+  /** An admin excused the penalty: on record, not counted. */
+  penaltyWaived: boolean;
+  penaltyNote: string | null;
+}
+
+/** The company's late penalty rule, set by an admin. */
+export interface PenaltyRule {
+  /** Off: lateness is shown, nothing is charged. */
+  enabled: boolean;
+  ratePerMinute: number;
+  /** Minutes after opening that still count as on time. */
+  graceMinutes: number;
+  /** The most one day can cost; null = no limit. */
+  maxPerDay: number | null;
+  managersExempt: boolean;
+  traineesExempt: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+/** One day someone was late. */
+export interface LateDay {
+  date: string;
+  storeName: string | null;
+  opensAt: string | null;
+  clockIn: string;
+  minutesLate: number;
+  penalty: number | null;
+  waived: boolean;
+  note: string | null;
+  /** The clock-in, to excuse its penalty (admins). */
+  entryId: number;
+}
+
+/** One person's late days and penalties in a month ("2026-12"), for their profile. */
+export interface Lateness {
+  employeeId: number;
+  name: string;
+  month: string;
+  lateDays: number;
+  minutes: number;
+  /** What the month cost, without the excused days. */
+  total: number;
+  days: LateDay[];
+  rule: PenaltyRule;
+}
+
+/** One line of the month's timing statistics: a person, an area, a store or a weekday. */
+export interface StatGroup {
+  id: number;
+  name: string;
+  /** A second label: the person's NTID, the store's area. */
+  sub: string | null;
+  /** Days clocked in; of those, `late` days late. */
+  clockIns: number;
+  late: number;
+  minutes: number;
+  /** Penalties charged, without the excused ones. */
+  total: number;
+}
+
+/** The month's timing: the totals, then by area, store, weekday (Monday first, always seven) and person. */
+export interface TimeStats {
+  month: string;
+  clockIns: number;
+  late: number;
+  minutes: number;
+  total: number;
+  waived: number;
+  areas: StatGroup[];
+  stores: StatGroup[];
+  weekdays: StatGroup[];
+  people: StatGroup[];
+}
+
+/** One person's line in the month's penalties. */
+export interface PenaltyTotal {
+  employeeId: number;
+  name: string;
+  employeeCode: string;
+  areaName: string | null;
+  lateDays: number;
+  minutes: number;
+  total: number;
+  waived: number;
 }
 
 /** A store on the Time Clock day: hours and how many work there against its minimum. */
@@ -1077,6 +1164,12 @@ export interface TimeClockDay {
   /** Taken off the day (sick, no show...). */
   out: TimeClockRow[];
   stores: TimeClockStore[];
+  /** The late penalty rule in force. */
+  penaltyRule: PenaltyRule;
+  /** Admins set the rule and excuse a penalty. */
+  canSetPenalty: boolean;
+  /** The day's penalties in view, without the excused ones. */
+  totalPenalty: number;
 }
 
 /** A date stores are closed (a holiday), with the stores closed that day. */
