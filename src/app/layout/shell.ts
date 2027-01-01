@@ -52,6 +52,14 @@ const SECTIONS: NavSection[] = [
     ],
   },
   {
+    // The compliance and operations team: the board for the people who make their schedule, the to-do list for them.
+    title: 'Operations',
+    items: [
+      { label: 'Operations', icon: 'bi-clipboard-check', path: '/operations', roles: ['ADMIN', 'MANAGER'] },
+      { label: 'My Tasks', icon: 'bi-list-check', path: '/my-tasks', roles: ['OPERATIONS', 'TRAINER'] },
+    ],
+  },
+  {
     title: 'HR',
     items: [
       { label: 'Payroll', icon: 'bi-wallet2', path: '/hr', roles: ['ADMIN', 'MANAGER'] },

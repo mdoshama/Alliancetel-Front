@@ -160,6 +160,11 @@
                       Manages {{ e.managedAreaNames!.join(', ') }}
                     </div>
                   }
+                  @if ((e.role === 'OPERATIONS' || e.role === 'TRAINER') && e.managedAreaNames?.length) {
+                    <div class="small text-muted-2 mt-1" title="Other areas they belong to">
+                      Also in {{ e.managedAreaNames!.join(', ') }}
+                    </div>
+                  }
                   @if (e.role === 'MANAGER' && e.managedAreaNames?.length) {
                     <div class="small text-muted-2 mt-1" title="Other areas they help make the schedule in">
                       Also helps in {{ e.managedAreaNames!.join(', ') }}
@@ -493,6 +498,22 @@
             }
           </div>
           <div class="form-text">They make the schedule there like its manager.</div>
+        </div>
+      }
+      @if ((form.controls.role.value === 'OPERATIONS' || form.controls.role.value === 'TRAINER') && auth.isAreaAdmin() && helpAreas().length) {
+        <!-- Operations people and Trainers can belong to several areas: the managers there plan their days too. -->
+        <div class="col-12">
+          <span class="form-label d-block"><i class="bi bi-geo-alt me-1 text-primary"></i>Also in</span>
+          <div class="d-flex flex-wrap gap-2">
+            @for (a of helpAreas(); track a.id) {
+              <label class="float-store-option" [class.selected]="managedPick().includes(a.id)">
+                <input type="checkbox" class="form-check-input me-1" [checked]="managedPick().includes(a.id)"
+                       (change)="toggleManagedArea(a.id, $any($event.target).checked)" />
+                {{ a.name }}
+              </label>
+            }
+          </div>
+          <div class="form-text">Managers of these areas plan their days too.</div>
         </div>
       }
       @if (form.controls.role.value === 'EMPLOYEE' && auth.isAreaAdmin()) {

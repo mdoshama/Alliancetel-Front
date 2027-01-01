@@ -12,6 +12,7 @@ import {
   ChangeRequest,
   VisitStore,
   OpsDay,
+  OpsBoard,
   OpsDayRequest,
   OpsTask,
   OpsTaskStatus,
@@ -136,6 +137,10 @@ export class ApiService {
   // Operations people: the stores they go to each day and their task lists
 
   /** Schedule makers: someone's day as planned, with what they reported on each task. */
+  /** Schedule makers: the Operations board, everyone's week with stores, tasks and reports. */
+  opsBoard(weekStart: string | null): Observable<OpsBoard> {
+    return this.http.get<OpsBoard>(`${this.base}/ops/board`, { params: toParams({ weekStart }) });
+  }
   opsDay(employeeId: number, date: string): Observable<OpsDay> {
     return this.http.get<OpsDay>(`${this.base}/ops/days/${employeeId}/${date}`);
   }

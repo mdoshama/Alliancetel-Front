@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
-import { OpsDayRequest, OpsStop, OpsTaskStatus } from '../../core/models';
+import { OpsDayRequest, OpsStop, OpsTaskStatus, OPS_STATUS_ICON, OPS_STATUS_LABEL } from '../../core/models';
 
 /** A store that can be put on the day. */
 interface PlanStore {
@@ -22,12 +22,8 @@ interface PlanTask {
   note: string | null;
 }
 
-const STATUS_LABEL: Record<OpsTaskStatus, string> = { TODO: 'To do', DONE: 'Done', NOT_DONE: 'Not done' };
-const STATUS_ICON: Record<OpsTaskStatus, string> = {
-  TODO: 'bi-circle',
-  DONE: 'bi-check-circle-fill',
-  NOT_DONE: 'bi-x-circle-fill',
-};
+const STATUS_LABEL = OPS_STATUS_LABEL;
+const STATUS_ICON = OPS_STATUS_ICON;
 
 /**
  * The plan of one Operations day, inside the day's dialog on the schedule: the stores they go to (as many as wanted,

@@ -41,7 +41,8 @@ export class ProfilePage implements OnInit {
   protected readonly roleLabels = ROLE_LABELS;
   /** Roles that can have a day plan (stores and tasks): Operations, Trainers, and managers acting as Operations. */
   protected hasTasks(role: string): boolean {
-    return ['OPERATIONS', 'TRAINER', 'MANAGER', 'MARKET_MANAGER'].includes(role);
+    // Operations people and Trainers have their own "My Tasks" page; a manager acting as Operations sees theirs here.
+    return ['MANAGER', 'MARKET_MANAGER'].includes(role);
   }
   protected readonly formatPhone = formatPhone;
   protected readonly fieldError = fieldError;

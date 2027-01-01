@@ -1,0 +1,134 @@
+<div class="tc-toolbar">
+  <div class="tc-day">
+    <button type="button" class="btn tc-icon-btn" aria-label="Previous week" (click)="shiftWeek(-1)"><i class="bi bi-chevron-left"></i></button>
+    <span class="tc-day-label"><span class="tc-day-name">{{ weekLabel() }}</span></span>
+    <button type="button" class="btn tc-icon-btn" aria-label="Next week" (click)="shiftWeek(1)"><i class="bi bi-chevron-right"></i></button>
+    @if (weekStart() !== thisWeek) {
+      <button type="button" class="btn btn-sm btn-light border rounded-pill ms-1" (click)="goThisWeek()">This week</button>
+    }
+  </div>
+  <div class="tc-search">
+    <i class="bi bi-search"></i>
+    <input type="search" class="form-control" placeholder="Name" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Find" />
+  </div>
+  <button type="button" class="btn tc-icon-btn ms-auto" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
+</div>
+
+@if (loading() && !board()) {
+  <div class="card tc-card"><div class="empty-state"><div class="spinner-border text-primary"></div></div></div>
+} @else if (board(); as b) {
+  <!-- The week's to-do list, everyone together -->
+  <div class="tc-stats">
+    <div class="tc-stat"><span class="tc-stat-value">{{ totals().total }}</span><span class="tc-stat-label"><i class="bi bi-list-check"></i> Tasks</span></div>
+    <div class="tc-stat is-green"><span class="tc-stat-value">{{ totals().done }}</span><span class="tc-stat-label"><i class="bi bi-check-circle-fill"></i> Done</span></div>
+    <div class="tc-stat is-amber"><span class="tc-stat-value">{{ totals().progress }}</span><span class="tc-stat-label"><i class="bi bi-hourglass-split"></i> In progress</span></div>
+    <div class="tc-stat is-red"><span class="tc-stat-value">{{ totals().notDone }}</span><span class="tc-stat-label"><i class="bi bi-x-circle-fill"></i> Not done</span></div>
+    <div class="tc-stat is-gray"><span class="tc-stat-value">{{ totals().todo }}</span><span class="tc-stat-label"><i class="bi bi-circle"></i> To do</span></div>
+  </div>
+
+  <!-- The team's week: a line per person, a box per day. Tap a day to send them to stores and write their tasks. -->
+  <section class="card tc-card">
+    <div class="ob-scroll">
+      <div class="ob-grid" role="table" [attr.aria-label]="'Operations, week of ' + weekLabel()">
+        <div class="ob-head" role="row">
+          <span class="ob-who-head" role="columnheader">Team</span>
+          @for (d of b.dates; track d) {
+            <span class="ob-day-head" role="columnheader" [class.is-today]="d === todayIso">
+              <span class="ob-day-wd">{{ format(d, { weekday: 'short' }) }}</span>
+              <span class="ob-day-n">{{ format(d, { month: 'short', day: 'numeric' }) }}</span>
+            </span>
+          }
+        </div>
+        @for (r of rows(); track r.employeeId) {
+          <div class="ob-row" role="row">
+            <div class="ob-who" role="rowheader">
+              <span class="tc-avatar">{{ initials(r.name) }}</span>
+              <div class="ob-who-text">
+                <div class="tc-name">{{ r.name }}</div>
+                <div class="tc-muted">{{ roleLabel(r.role) }}@if (r.areaName) { · {{ r.areaName }} }</div>
+                @if (rowCounts(r); as c) {
+                  @if (c.total) { <span class="tc-pill" [class.is-green]="c.done === c.total" [class.is-gray]="c.done !== c.total">{{ c.done }}/{{ c.total }}</span> }
+                }
+              </div>
+            </div>
+            @for (day of r.days; track day.date) {
+              <button type="button" class="ob-cell" role="cell" [class.is-today]="day.date === todayIso" [class.is-off]="day.working === false"
+                      [class.is-empty]="isEmpty(day)"
+                      [attr.aria-label]="r.name + ', ' + format(day.date, { weekday: 'long', month: 'short', day: 'numeric' })" (click)="open(r, day)">
+                @if (day.working === false) { <span class="ob-off">Off</span> }
+                @for (st of day.stores; track st.storeId) {
+                  <span class="ob-store" [style.--store-color]="st.storeColor"><span class="store-dot"></span>{{ st.storeName }}</span>
+                }
+                @if (counts(day); as c) {
+                  @if (c.total) {
+                    <span class="ob-tasks">
+                      <span class="tc-pill" [class.is-green]="c.done === c.total" [class.is-gray]="c.done !== c.total"><i class="bi bi-list-check"></i> {{ c.done }}/{{ c.total }}</span>
+                      @if (c.progress) { <span class="tc-pill is-amber" title="In progress"><i class="bi bi-hourglass-split"></i> {{ c.progress }}</span> }
+                      @if (c.notDone) { <span class="tc-pill is-red" title="Not done"><i class="bi bi-x-circle-fill"></i> {{ c.notDone }}</span> }
+                    </span>
+                  }
+                }
+                @if (isEmpty(day) && day.working !== false) { <i class="bi bi-plus-lg ob-add"></i> }
+              </button>
+            }
+          </div>
+        } @empty {
+          <div class="empty-state"><i class="bi bi-people"></i>No Operations people</div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- What the team reported, newest first -->
+  <section class="card tc-card">
+    <header class="tc-store-head">
+      <i class="bi bi-chat-left-dots text-primary"></i>
+      <span class="tc-store-name">Updates</span>
+      <div class="hr-sort ms-auto" role="group" aria-label="Show">
+        @for (f of feeds; track f.id) {
+          <button type="button" class="hr-sort-btn" [class.active]="feed() === f.id" (click)="feed.set(f.id)">{{ f.label }}</button>
+        }
+      </div>
+    </header>
+    @for (u of updates(); track u.task.id) {
+      <button type="button" class="tc-row hr-row ob-update" (click)="openUpdate(u.employeeId, u.date)">
+        <span class="ob-state status-{{ u.task.status }}"><i class="bi" [class]="statusIcon[u.task.status]"></i></span>
+        <div class="tc-who">
+          <div class="tc-name">{{ u.task.title }}</div>
+          <div class="tc-tags">
+            <span class="tc-pill" [class.is-green]="u.task.status === 'DONE'" [class.is-amber]="u.task.status === 'IN_PROGRESS'"
+                  [class.is-red]="u.task.status === 'NOT_DONE'" [class.is-gray]="u.task.status === 'TODO'">{{ statusLabel[u.task.status] }}</span>
+            <span class="tc-muted">{{ u.employeeName }} · {{ format(u.date, { weekday: 'short', month: 'short', day: 'numeric' }) }}@if (u.task.storeName) { · {{ u.task.storeName }} }</span>
+          </div>
+          @if (u.task.note) { <div class="ob-note"><i class="bi bi-chat-left-text"></i> {{ u.task.note }}</div> }
+        </div>
+        <span class="tc-muted text-nowrap">{{ ago(u.task.statusAt) }}</span>
+      </button>
+    } @empty {
+      <div class="empty-state"><i class="bi bi-inbox"></i>Nothing reported yet</div>
+    }
+  </section>
+}
+
+<!-- One day: the stores they go to and their to-do list -->
+<app-modal [open]="editing() !== null" size="lg"
+           [title]="editing() ? editing()!.row.name + ' · ' + format(editing()!.day.date, { weekday: 'long', month: 'short', day: 'numeric' }) : ''"
+           (closed)="editing.set(null)">
+  @if (editing(); as e) {
+    @if (e.day.working === false) {
+      <div class="tc-rule d-flex align-items-center gap-2 mb-3"><i class="bi bi-moon"></i><span class="fw-semibold">Off this day on the weekly schedule</span></div>
+    }
+    @for (key of [e.row.employeeId + '|' + e.day.date]; track key) {
+      <app-ops-day-plan [employeeId]="e.row.employeeId" [date]="e.day.date" [areaId]="e.row.areaId ?? 0" [areaName]="e.row.areaName ?? ''"
+                        [areaStores]="areaStores()" [roaming]="e.row.role === 'OPERATIONS' || e.row.role === 'TRAINER'" [manager]="true"
+                        [initial]="e.day.stores" />
+    }
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="editing.set(null)">Cancel</button>
+    <button type="button" class="btn btn-primary px-4" [disabled]="!planReady() || saving()" (click)="save()">
+      @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+      Save
+    </button>
+  </ng-container>
+</app-modal>

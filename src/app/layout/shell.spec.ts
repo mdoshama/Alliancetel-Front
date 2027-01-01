@@ -25,12 +25,12 @@ describe('Shell', () => {
   it('shows the AllianceTel brand and the scheduling menu to admins', async () => {
     const { el, labels } = await renderAs('ADMIN');
     expect(el.querySelector('.brand-text')?.textContent).toContain('AllianceTel');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Payroll', 'Areas', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'Employees', 'Messages', 'Time Clock', 'Operations', 'Payroll', 'Areas', 'Stores']);
   });
 
   it('shows managers their team but not areas or the time clock', async () => {
     const { labels } = await renderAs('MANAGER');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Payroll', 'My Pay', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Operations', 'Payroll', 'My Pay', 'Stores']);
   });
 
   it('shows employees only their own pages', async () => {

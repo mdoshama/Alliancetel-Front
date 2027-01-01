@@ -653,7 +653,34 @@ export interface OpsStop {
   areaName: string;
 }
 
-export type OpsTaskStatus = 'TODO' | 'DONE' | 'NOT_DONE';
+/** Where a task stands, as the person doing it reports: not reported, started, finished, or could not be finished. */
+export type OpsTaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'NOT_DONE';
+
+export const OPS_STATUS_LABEL: Record<OpsTaskStatus, string> = { TODO: 'To do', IN_PROGRESS: 'In progress', DONE: 'Done', NOT_DONE: 'Not done' };
+export const OPS_STATUS_ICON: Record<OpsTaskStatus, string> = {
+  TODO: 'bi-circle',
+  IN_PROGRESS: 'bi-hourglass-split',
+  DONE: 'bi-check-circle-fill',
+  NOT_DONE: 'bi-x-circle-fill',
+};
+
+/** One person's week on the Operations board (seven days, Monday first). */
+export interface OpsBoardRow {
+  employeeId: number;
+  name: string;
+  role: Role;
+  /** Their home area (its stores come first when picking); null without one. */
+  areaId: number | null;
+  areaName: string | null;
+  days: OpsDay[];
+}
+
+/** The Operations board: every Operations person the viewer makes the schedule of, for one week. */
+export interface OpsBoard {
+  weekStart: string;
+  dates: string[];
+  rows: OpsBoardRow[];
+}
 
 /** One line of an Operations person's task list for a day, with what they reported on it. */
 export interface OpsTask {

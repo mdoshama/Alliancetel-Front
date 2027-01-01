@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -8,8 +8,8 @@ import { ToastService } from '../../core/toast.service';
 
 /**
  * My tasks: an Operations person's own days, this week and next, once the week is published. Each day shows the
- * stores they go to and the task list their schedule maker wrote; they tick a task off, mark it not done, or leave a
- * note about it. Only they and the people who make their schedule see any of it.
+ * stores they go to and the task list their schedule maker wrote; they say a task is in progress, tick it off, mark
+ * it not done, or leave a note about what happened. Only they and the people who make their schedule see any of it.
  */
 @Component({
   selector: 'app-ops-tasks-card',
@@ -73,11 +73,13 @@ import { ToastService } from '../../core/toast.service';
                       <button type="button" class="mt-check" [disabled]="saving() === t.id" [attr.aria-pressed]="t.status === 'DONE'"
                               [attr.aria-label]="(t.status === 'DONE' ? 'Done: ' : 'Mark done: ') + t.title" (click)="toggleDone(t)">
                         @if (t.status === 'DONE') { <i class="bi bi-check-lg"></i> }
+                        @if (t.status === 'IN_PROGRESS') { <i class="bi bi-hourglass-split"></i> }
                         @if (t.status === 'NOT_DONE') { <i class="bi bi-x-lg"></i> }
                       </button>
                       <div class="mt-task-body">
                         <div class="mt-task-title">{{ t.title }}</div>
                         @if (t.status === 'NOT_DONE') { <span class="mt-task-flag">Not done</span> }
+                        @if (t.status === 'IN_PROGRESS') { <span class="mt-task-flag is-progress">In progress</span> }
                         @if (t.note && noteOpen() !== t.id) {
                           <button type="button" class="mt-task-note" (click)="openNote(t)"><i class="bi bi-chat-left-text"></i>{{ t.note }}</button>
                         }
@@ -93,6 +95,9 @@ import { ToastService } from '../../core/toast.service';
                         }
                       </div>
                       <div class="mt-task-actions">
+                        <button type="button" class="mt-act is-progress" [class.active]="t.status === 'IN_PROGRESS'" [disabled]="saving() === t.id"
+                                title="In progress" [attr.aria-label]="'In progress: ' + t.title" [attr.aria-pressed]="t.status === 'IN_PROGRESS'"
+                                (click)="inProgress(t)"><i class="bi bi-hourglass-split"></i></button>
                         <button type="button" class="mt-act is-no" [class.active]="t.status === 'NOT_DONE'" [disabled]="saving() === t.id"
                                 title="Not done" [attr.aria-label]="'Not done: ' + t.title" [attr.aria-pressed]="t.status === 'NOT_DONE'"
                                 (click)="notDone(t)"><i class="bi bi-x-circle"></i></button>
@@ -118,7 +123,11 @@ export class OpsTasksCard implements OnInit {
   protected readonly format = formatDay;
   protected readonly todayIso = today();
   /** Operations people and Trainers always see the card; a manager only when they have days (acting as Operations). */
-  protected readonly always = ['OPERATIONS', 'TRAINER'].includes(this.auth.user()?.role ?? '');
+  protected get always(): boolean {
+    return this.show || ['OPERATIONS', 'TRAINER'].includes(this.auth.user()?.role ?? '');
+  }
+  /** On the "My Tasks" page the card is always there, even with nothing yet. */
+  @Input() show = false;
 
   /** Null until loaded. */
   protected readonly days = signal<OpsDay[] | null>(null);
@@ -173,6 +182,11 @@ export class OpsTasksCard implements OnInit {
 
   protected toggleDone(t: OpsTask): void {
     this.report(t, t.status === 'DONE' ? 'TODO' : 'DONE', null);
+  }
+
+  /** In progress: started, not finished yet. A second tap takes it back. */
+  protected inProgress(t: OpsTask): void {
+    this.report(t, t.status === 'IN_PROGRESS' ? 'TODO' : 'IN_PROGRESS', null);
   }
 
   /** Not done: the note opens so they can say why. A second tap takes it back. */

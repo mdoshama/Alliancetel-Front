@@ -459,7 +459,8 @@ export class EmployeesPage implements OnInit {
       ? this.api.updateEmployee(current.id, body)
       : this.api.createEmployee(body, this.textLink() && !!body.phone);
     // A Market Manager's areas, and the other areas a manager helps in, are saved right after.
-    const helps = body.role === 'MANAGER' && this.auth.isAreaAdmin();
+    // An Operations person's or Trainer's other areas are saved the same way.
+    const helps = (body.role === 'MANAGER' || body.role === 'OPERATIONS' || body.role === 'TRAINER') && this.auth.isAreaAdmin();
     const areas = this.managedPick().filter((id) => !helps || id !== body.areaId);
     const request = body.role !== 'MARKET_MANAGER' && !helps ? saved : saved.pipe(
       switchMap((result) => {

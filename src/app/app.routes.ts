@@ -107,6 +107,20 @@ export const routes: Routes = [
         loadComponent: () => import('./features/my-pay/my-pay-page').then((m) => m.MyPayPage),
       },
       {
+        // The compliance and operations team's board, for the people who make their schedule.
+        path: 'operations',
+        title: 'Operations · AllianceTel',
+        data: { heading: 'Operations', roles: ['ADMIN', 'MANAGER'] },
+        loadComponent: () => import('./features/operations/operations-page').then((m) => m.OperationsPage),
+      },
+      {
+        // An Operations person's own to-do list.
+        path: 'my-tasks',
+        title: 'My Tasks · AllianceTel',
+        data: { heading: 'My Tasks', roles: ['OPERATIONS', 'TRAINER'] },
+        loadComponent: () => import('./features/operations/my-tasks-page').then((m) => m.MyTasksPage),
+      },
+      {
         path: 'profile',
         title: 'My Profile · AllianceTel',
         data: { heading: 'My Profile' },
