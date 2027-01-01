@@ -26,6 +26,13 @@
   </div>
 
   <div class="d-flex gap-2 ms-auto">
+    @if (canClock()) {
+      <input #sheetFile type="file" class="d-none" accept=".xls,.html,.htm" (change)="uploadSheet(sheetFile)" aria-label="Time clock sheet" />
+      <button type="button" class="btn btn-success rounded-pill px-3" [disabled]="importBusy()" (click)="sheetFile.click()" title="Upload the time clock sheet">
+        @if (importBusy()) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-upload"></i> }
+        <span class="d-none d-sm-inline ms-1">Upload</span>
+      </button>
+    }
     <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="!day() || pdfBusy() !== null" (click)="downloadPdf()" title="Download PDF">
       @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
       <span class="d-none d-sm-inline ms-1">PDF</span>
@@ -282,6 +289,45 @@
     <button type="button" class="btn btn-light" (click)="lateOpen.set(false)">Cancel</button>
     <button type="button" class="btn btn-primary px-4" [disabled]="!lateTime() || busy() !== null" (click)="saveLate()">Clock in</button>
   </ng-container>
+</app-modal>
+
+<!-- Time clock sheet uploaded: what it did -->
+<app-modal [open]="importOpen()" title="Sheet uploaded" (closed)="importOpen.set(false)">
+  @if (importResult(); as r) {
+    <div class="tc-muted mb-3">{{ format(r.date, { weekday: 'long', month: 'short', day: 'numeric' }) }}</div>
+    <div class="d-flex gap-2 text-center">
+      <div class="flex-fill border rounded-3 p-3">
+        <div class="fs-2 fw-bold text-success">{{ r.imported }}</div>
+        <div class="tc-muted"><i class="bi bi-check-circle-fill"></i> Clocked in</div>
+      </div>
+      <div class="flex-fill border rounded-3 p-3">
+        <div class="fs-2 fw-bold">{{ r.alreadyIn }}</div>
+        <div class="tc-muted"><i class="bi bi-person-check-fill"></i> Already in</div>
+      </div>
+      <div class="flex-fill border rounded-3 p-3">
+        <div class="fs-2 fw-bold" [class.text-danger]="r.unknown.length > 0">{{ r.unknown.length }}</div>
+        <div class="tc-muted"><i class="bi bi-question-circle-fill"></i> Not found</div>
+      </div>
+    </div>
+    @if (r.unknown.length > 0) {
+      <div class="fw-semibold mt-4 mb-2">NTID not in the app</div>
+      <div class="d-flex flex-wrap gap-2">
+        @for (code of r.unknown; track code) { <span class="badge text-bg-danger fs-6 fw-semibold">{{ code }}</span> }
+      </div>
+    }
+    @if (r.notStaff.length > 0) {
+      <div class="fw-semibold mt-4 mb-2">Not on the time clock</div>
+      <div class="d-flex flex-wrap gap-2">
+        @for (who of r.notStaff; track who) { <span class="badge text-bg-secondary fs-6 fw-semibold">{{ who }}</span> }
+      </div>
+    }
+    @if (r.otherDays > 0) {
+      <div class="tc-muted mt-4"><i class="bi bi-calendar-x"></i> {{ r.otherDays }} from other days skipped</div>
+    }
+    <div class="d-flex justify-content-end mt-4">
+      <button type="button" class="btn btn-dark rounded-pill px-4" (click)="importOpen.set(false)">Done</button>
+    </div>
+  }
 </app-modal>
 
 <!-- Late penalty: the rule (admins) and the month's totals -->

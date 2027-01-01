@@ -47,6 +47,7 @@ import {
   Lateness,
   OutReason,
   TimeClockRow,
+  TimeSheetImport,
   PortalMode,
   WeekRequestStatus,
   PastWeekAccess,
@@ -386,6 +387,12 @@ export class ApiService {
   }
   clockIn(body: { employeeId: number; date: string; time?: string | null; storeId?: number | null; note?: string | null }): Observable<TimeClockRow> {
     return this.http.post<TimeClockRow>(`${this.base}/time-clock/clock-in`, body);
+  }
+  /** Uploads the stores' time clock sheet: clocks in everyone on it for that day (NTID and clock-in time only). */
+  importTimeSheet(date: string, file: File): Observable<TimeSheetImport> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<TimeSheetImport>(`${this.base}/time-clock/import`, body, { params: toParams({ date }) });
   }
   clockOut(entryId: number, time: string | null): Observable<TimeClockRow> {
     return this.http.post<TimeClockRow>(`${this.base}/time-clock/${entryId}/clock-out`, { time });

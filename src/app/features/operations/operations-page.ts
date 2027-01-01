@@ -4,10 +4,13 @@ import { ApiService } from '../../core/api.service';
 import { addDays, formatDay, formatWeekRange, today, weekStartOf } from '../../core/date-utils';
 import { LiveService } from '../../core/live.service';
 import { OPS_STATUS_ICON, OPS_STATUS_LABEL, OpsBoard, OpsBoardRow, OpsDay, OpsTaskStatus } from '../../core/models';
+import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { OpsDayPlan } from '../schedule/ops-day-plan';
 import { OpsCounts, boardUpdates, countTasks, isEmptyDay, timeAgo } from './ops-board';
+import { boardAreas, buildOpsPdf, isOffDay, opsSheet, opsSheetName, rowAreas } from './ops-sheet';
+import { buildOpsImage } from './ops-sheet-image';
 
 type Feed = 'all' | OpsTaskStatus;
 
@@ -15,7 +18,8 @@ type Feed = 'all' | OpsTaskStatus;
  * Operations: the compliance and operations team's own place, for the people who make their schedule (admins and
  * managers). One week at a time, a line per person and a box per day: the stores they are sent to (any store, any
  * area) and their to-do list. Tapping a day opens it to pick stores and write tasks. What the team reports back (in
- * progress, done, not done, and what happened) shows on each day and, newest first, under "Updates".
+ * progress, done, not done, and what happened) shows on each day and, newest first, under "Updates". The board can
+ * be narrowed to one area, and the week in view downloads as a PDF or a picture to share with the team.
  */
 @Component({
   selector: 'app-operations-page',
@@ -40,13 +44,24 @@ export class OperationsPage implements OnInit {
   protected readonly statusIcon = OPS_STATUS_ICON;
 
   protected readonly weekLabel = computed(() => formatWeekRange(this.weekStart()));
+  /** The area filter: the areas the board's people belong to (null = all areas). */
+  protected readonly areas = computed(() => boardAreas(this.board()));
+  protected readonly area = signal<string | null>(null);
+  /** The people of the chosen area (someone in several areas shows under each of them). */
+  private readonly areaRows = computed(() => {
+    const area = this.area();
+    return (this.board()?.rows ?? []).filter((r) => area === null || rowAreas(r).includes(area));
+  });
   protected readonly rows = computed(() => {
     const q = this.search().trim().toLowerCase();
-    return (this.board()?.rows ?? []).filter((r) => !q || r.name.toLowerCase().includes(q));
+    return this.areaRows().filter((r) => !q || r.name.toLowerCase().includes(q));
   });
-  /** The week's tasks, everyone together. */
+  /** The week's tasks, everyone in view together. */
   protected readonly totals = computed<OpsCounts>(() =>
-    countTasks((this.board()?.rows ?? []).flatMap((r) => r.days.flatMap((d) => d.tasks))));
+    countTasks(this.areaRows().flatMap((r) => r.days.flatMap((d) => d.tasks))));
+
+  /** Making the PDF or the picture of the week. */
+  protected readonly fileBusy = signal<'download' | 'image' | 'share' | null>(null);
 
   /** What the team reported this week, newest first, filtered by where the task stands. */
   protected readonly feed = signal<Feed>('all');
@@ -57,9 +72,8 @@ export class OperationsPage implements OnInit {
     { id: 'DONE', label: 'Done' },
   ];
   protected readonly updates = computed(() => {
-    const b = this.board();
     const f = this.feed();
-    return b ? boardUpdates(b).filter((u) => f === 'all' || u.task.status === f) : [];
+    return boardUpdates({ rows: this.areaRows() }).filter((u) => f === 'all' || u.task.status === f);
   });
 
   /** The day being planned. */
@@ -84,6 +98,8 @@ export class OperationsPage implements OnInit {
       next: (b) => {
         if (this.weekStart() !== week) return;
         this.board.set(b);
+        // The chosen area has nobody this week (or anymore): back to all areas.
+        if (this.area() !== null && !boardAreas(b).includes(this.area()!)) this.area.set(null);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -118,6 +134,64 @@ export class OperationsPage implements OnInit {
 
   protected isEmpty(day: OpsDay): boolean {
     return isEmptyDay(day);
+  }
+
+  /** Off only when nothing is planned: a day with a store or a task is work and never says "Off". */
+  protected isOff(day: OpsDay): boolean {
+    return isOffDay(day);
+  }
+
+  // ---------- The week as a PDF or a picture ----------
+
+  /** The week as shown (the area and the search apply), to share with the team. */
+  private sheet() {
+    return opsSheet(this.weekStart(), this.rows(), this.area());
+  }
+
+  protected async downloadPdf(): Promise<void> {
+    if (!this.board() || this.fileBusy()) return;
+    this.fileBusy.set('download');
+    try {
+      const sheet = this.sheet();
+      await downloadBlob(await buildOpsPdf(sheet), opsSheetName(sheet, 'pdf'));
+    } catch {
+      this.toast.error("Couldn't create the PDF. Please try again.");
+    } finally {
+      this.fileBusy.set(null);
+    }
+  }
+
+  /** The week as one picture: easier to save and post in a chat than a PDF. */
+  protected async downloadImage(): Promise<void> {
+    if (!this.board() || this.fileBusy()) return;
+    this.fileBusy.set('image');
+    try {
+      const sheet = this.sheet();
+      await downloadBlob(await buildOpsImage(sheet), opsSheetName(sheet, 'png'));
+    } catch {
+      this.toast.error("Couldn't create the image. Please try again.");
+    } finally {
+      this.fileBusy.set(null);
+    }
+  }
+
+  /** Share sheet with the PDF (WhatsApp, Mail…); downloads it where sharing files isn't possible. */
+  protected async sharePdf(): Promise<void> {
+    if (!this.board() || this.fileBusy()) return;
+    this.fileBusy.set('share');
+    try {
+      const sheet = this.sheet();
+      const blob = await buildOpsPdf(sheet);
+      const name = opsSheetName(sheet, 'pdf');
+      if ((await sharePdf(blob, name, `Operations · ${sheet.area} · ${sheet.week}`)) === 'unsupported') {
+        await downloadBlob(blob, name);
+        this.toast.info('PDF downloaded. Attach it to your message.');
+      }
+    } catch {
+      this.toast.error("Couldn't share the PDF. Try Download instead.");
+    } finally {
+      this.fileBusy.set(null);
+    }
   }
 
   // ---------- Planning a day ----------

@@ -1170,6 +1170,23 @@ export interface TimeClockStore {
 
 export type OutReason = 'SICK' | 'EMERGENCY' | 'NO_SHOW' | 'OTHER';
 
+/** What uploading the stores' time clock sheet did for a day. People who aren't on the sheet stay empty. */
+export interface TimeSheetImport {
+  date: string;
+  /** People on the sheet with a clock-in that day. */
+  onSheet: number;
+  /** Of those, clocked in from the sheet. */
+  imported: number;
+  /** Of those, already clocked in (by hand or an earlier upload): left as they were. */
+  alreadyIn: number;
+  /** Lines on the sheet for another day: skipped. */
+  otherDays: number;
+  /** NTIDs on the sheet that nobody in the app has. */
+  unknown: string[];
+  /** On the sheet but not clocked in here (not active, or not store staff): "NTID Name". */
+  notStaff: string[];
+}
+
 export interface TimeClockDay {
   date: string;
   today: boolean;

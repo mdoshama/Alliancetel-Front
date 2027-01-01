@@ -5,7 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { addDays, formatDay, today } from '../../core/date-utils';
-import { Area, OutReason, PenaltyTotal, TimeClockDay, TimeClockRow, TimeClockStore } from '../../core/models';
+import { Area, OutReason, PenaltyTotal, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
 import { addMinutes, companyNow, lateMinutes, latePenalty, money, ruleSummary } from '../../core/late-penalty';
 import { buildTimeClockImage, timeClockImageName } from '../../core/time-clock-image';
 import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
@@ -96,6 +96,11 @@ export class TimeClockPage implements OnInit {
   protected readonly pTotal = computed(() => (this.pTotals() ?? []).reduce((n, p) => n + p.total, 0));
   protected editWaiveNote = '';
 
+  /** Uploading the stores' time clock sheet: what it did (who wasn't found is listed). */
+  protected readonly importBusy = signal(false);
+  protected readonly importOpen = signal(false);
+  protected readonly importResult = signal<TimeSheetImport | null>(null);
+
   /** Taking someone off the day, with who covers. */
   protected readonly outOpen = signal(false);
   protected readonly outRow = signal<TimeClockRow | null>(null);
@@ -179,7 +184,7 @@ export class TimeClockPage implements OnInit {
     this.load();
     // Another screen clocked someone in or changed the day: show it here too (unless a dialog is open).
     this.live.on(['timeclock', 'people', 'schedule'], this.destroyRef, () => {
-      if (!this.editOpen() && !this.outOpen() && !this.placeOpen() && !this.lateOpen() && !this.penaltyOpen()) this.load();
+      if (!this.editOpen() && !this.outOpen() && !this.placeOpen() && !this.lateOpen() && !this.penaltyOpen() && !this.importOpen()) this.load();
     });
   }
 
@@ -305,6 +310,28 @@ export class TimeClockPage implements OnInit {
       this.editRow.set({ ...r, penaltyWaived: row.penaltyWaived, penaltyNote: row.penaltyNote });
       this.toast.success(waive ? `${r.name} · penalty excused` : `${r.name} · penalty charged`);
       this.load();
+    });
+  }
+
+  // ---------- Upload the time clock sheet ----------
+
+  /**
+   * Clocks in everyone on the stores' time clock sheet for the day in view (NTID and clock-in time only). People who
+   * aren't on the sheet stay empty, to be clocked in by hand; people already clocked in are left as they were.
+   */
+  protected uploadSheet(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = ''; // so the same file can be picked again
+    if (!file || this.importBusy()) return;
+    this.importBusy.set(true);
+    this.api.importTimeSheet(this.date(), file).subscribe({
+      next: (result) => {
+        this.importBusy.set(false);
+        this.importResult.set(result);
+        this.importOpen.set(true);
+        this.load();
+      },
+      error: () => this.importBusy.set(false),
     });
   }
 

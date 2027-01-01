@@ -1,4 +1,12 @@
 <div class="tc-toolbar">
+  @if (areas().length > 1) {
+    <select class="form-select tc-area" [ngModel]="area()" (ngModelChange)="area.set($event)" aria-label="Area">
+      <option [ngValue]="null">All areas</option>
+      @for (a of areas(); track a) {
+        <option [ngValue]="a">{{ a }}</option>
+      }
+    </select>
+  }
   <div class="tc-day">
     <button type="button" class="btn tc-icon-btn" aria-label="Previous week" (click)="shiftWeek(-1)"><i class="bi bi-chevron-left"></i></button>
     <span class="tc-day-label"><span class="tc-day-name">{{ weekLabel() }}</span></span>
@@ -11,7 +19,21 @@
     <i class="bi bi-search"></i>
     <input type="search" class="form-control" placeholder="Name" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Find" />
   </div>
-  <button type="button" class="btn tc-icon-btn ms-auto" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
+  <div class="d-flex gap-2 ms-auto">
+    <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="!board() || fileBusy() !== null" (click)="downloadPdf()" title="Download PDF">
+      @if (fileBusy() === 'download') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
+      <span class="d-none d-sm-inline ms-1">PDF</span>
+    </button>
+    <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="!board() || fileBusy() !== null" (click)="downloadImage()" title="Download image">
+      @if (fileBusy() === 'image') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-image"></i> }
+      <span class="d-none d-sm-inline ms-1">Image</span>
+    </button>
+    <button type="button" class="btn btn-outline-dark rounded-pill px-3" [disabled]="!board() || fileBusy() !== null" (click)="sharePdf()" title="Share PDF">
+      @if (fileBusy() === 'share') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-share"></i> }
+      <span class="d-none d-sm-inline ms-1">Share</span>
+    </button>
+    <button type="button" class="btn tc-icon-btn" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
+  </div>
 </div>
 
 @if (loading() && !board()) {
@@ -52,10 +74,10 @@
               </div>
             </div>
             @for (day of r.days; track day.date) {
-              <button type="button" class="ob-cell" role="cell" [class.is-today]="day.date === todayIso" [class.is-off]="day.working === false"
+              <button type="button" class="ob-cell" role="cell" [class.is-today]="day.date === todayIso" [class.is-off]="isOff(day)"
                       [class.is-empty]="isEmpty(day)"
                       [attr.aria-label]="r.name + ', ' + format(day.date, { weekday: 'long', month: 'short', day: 'numeric' })" (click)="open(r, day)">
-                @if (day.working === false) { <span class="ob-off">Off</span> }
+                @if (isOff(day)) { <span class="ob-off">Off</span> }
                 @for (st of day.stores; track st.storeId) {
                   <span class="ob-store" [style.--store-color]="st.storeColor"><span class="store-dot"></span>{{ st.storeName }}</span>
                 }
@@ -115,7 +137,7 @@
            [title]="editing() ? editing()!.row.name + ' · ' + format(editing()!.day.date, { weekday: 'long', month: 'short', day: 'numeric' }) : ''"
            (closed)="editing.set(null)">
   @if (editing(); as e) {
-    @if (e.day.working === false) {
+    @if (isOff(e.day)) {
       <div class="tc-rule d-flex align-items-center gap-2 mb-3"><i class="bi bi-moon"></i><span class="fw-semibold">Off this day on the weekly schedule</span></div>
     }
     @for (key of [e.row.employeeId + '|' + e.day.date]; track key) {
