@@ -40,6 +40,7 @@ import {
   StoreRequest,
   UpcomingBirthday,
   RequestWindow,
+  BringCandidate,
   CameraPreview,
   StoreLogRequest,
   StoreLogView,
@@ -397,7 +398,19 @@ export class ApiService {
     body.append('file', file, file.name);
     return this.http.post<TimeSheetImport>(`${this.base}/time-clock/import`, body, { params: toParams({ date }) });
   }
-  /** Each store's log for the day (opened, cleaning, inventory, uniform, deposit, closed). */
+  /** Who can be put to work at a store that day: store staff of every area (the store's own area first). */
+  bringCandidates(storeId: number, date: string): Observable<BringCandidate[]> {
+    return this.http.get<BringCandidate[]>(`${this.base}/time-clock/day/candidates`, { params: toParams({ storeId, date }) });
+  }
+  /** Puts someone from any area to work at a store that day (another area's person is brought in for the day). */
+  bringToStore(body: { employeeId: number; date: string; storeId: number }): Observable<void> {
+    return this.http.post<void>(`${this.base}/time-clock/day/bring`, body);
+  }
+  /** Sends back someone brought in from another area for the day. */
+  sendBackFromStore(employeeId: number, date: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/time-clock/day/brought/${employeeId}`, { params: toParams({ date }) });
+  }
+  /** Each store's log for the day (cleaning, inventory, deposit). */
   storeLogs(areaId: number | null, date: string): Observable<StoreLogView[]> {
     return this.http.get<StoreLogView[]>(`${this.base}/time-clock/store-logs`, { params: toParams({ areaId, date }) });
   }

@@ -1,20 +1,21 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { addDays, formatDay, today } from '../../core/date-utils';
-import { Area, OutReason, PenaltyTotal, StoreLogView, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
+import { Area, BringCandidate, OutReason, PenaltyTotal, StoreLogView, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
 import { addMinutes, companyNow, lateMinutes, money, ruleSummary } from '../../core/late-penalty';
-import { buildTimeClockImage, timeClockImageName } from '../../core/time-clock-image';
 import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
-import { buildTimeClockPdf, timeClockPdfName } from '../../core/time-clock-pdf';
 import { formatTime } from '../../core/store-hours';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
 import { CameraSheet } from './camera-sheet';
 import { StoreLog } from './store-log';
+import { StoreReport, buildStoreReportPdf, storeReport, storeReportName } from './store-report';
+import { buildStoreReportImage } from './store-report-image';
 
 type Filter = 'all' | 'missing' | 'in' | 'late' | 'out';
 
@@ -119,22 +120,32 @@ export class TimeClockPage implements OnInit {
   protected readonly coverId = signal<number | null>(null);
   protected readonly coverSearch = signal('');
 
-  /** Camera: adding who is really working at a store (someone covering, someone who came in on a day off). */
+  /**
+   * Camera: adding who is really working at a store. Anyone in the market can be put there: the store's own area
+   * is shown first, another area is one tap away, and typing a name looks in every area.
+   */
   protected readonly addOpen = signal(false);
   protected readonly addStore = signal<StoreLogView | null>(null);
   protected readonly addId = signal<number | null>(null);
   protected readonly addSearch = signal('');
-  /** Who can be added there: the store's area; people not working first, then people at another store. */
+  protected readonly addLoading = signal(false);
+  protected readonly addSaving = signal(false);
+  protected readonly addPeople = signal<BringCandidate[]>([]);
+  /** The area whose people are listed; null = every area. Starts on the store's own area. */
+  protected readonly addArea = signal<number | null>(null);
+  /** The areas to pick from: the store's own first, then the others A to Z. */
+  protected readonly addAreas = computed(() => {
+    const own = this.addStore()?.areaId ?? null;
+    const byId = new Map<number, string>();
+    for (const p of this.addPeople()) byId.set(p.areaId, p.areaName);
+    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => Number(b.id === own) - Number(a.id === own) || a.name.localeCompare(b.name));
+  });
   protected readonly addChoices = computed(() => {
-    const d = this.day();
-    const store = this.addStore();
-    if (!d || !store) return [];
     const q = this.addSearch().trim().toLowerCase();
-    const ok = (x: TimeClockRow) =>
-      x.areaId === store.areaId && (!q || x.name.toLowerCase().includes(q) || x.employeeCode.toLowerCase().includes(q));
-    const off = [...d.others, ...d.out].filter(ok).map((x) => ({ row: x, where: null as string | null }));
-    const working = d.rows.filter((x) => ok(x) && x.storeId !== store.storeId).map((x) => ({ row: x, where: x.storeName }));
-    return [...off, ...working];
+    const area = this.addArea();
+    // A typed name or NTID is looked for in every area; otherwise the chosen area is listed.
+    return this.addPeople().filter((p) =>
+      q ? p.name.toLowerCase().includes(q) || p.employeeCode.toLowerCase().includes(q) : area === null || p.areaId === area);
   });
 
   /** Putting someone to work at a store (added, moved, back on). */
@@ -501,22 +512,52 @@ export class TimeClockPage implements OnInit {
     });
   }
 
-  /** Camera: someone else is working at this store. Pick who; the published schedule changes with it. */
+  /** Camera: someone else is working at this store. Pick who (from any area); the published schedule changes with it. */
   protected openAdd(store: StoreLogView): void {
     this.addStore.set(store);
     this.addId.set(null);
     this.addSearch.set('');
+    this.addArea.set(store.areaId);
+    this.addPeople.set([]);
+    this.addLoading.set(true);
     this.addOpen.set(true);
+    this.api.bringCandidates(store.storeId, this.date()).subscribe({
+      next: (list) => {
+        if (this.addStore()?.storeId !== store.storeId) return;
+        this.addPeople.set(list);
+        this.addLoading.set(false);
+      },
+      error: () => this.addLoading.set(false),
+    });
   }
 
   protected saveAdd(): void {
     const store = this.addStore();
-    const employeeId = this.addId();
-    if (!store || employeeId === null) return;
-    const who = this.addChoices().find((c) => c.row.employeeId === employeeId)?.row.name ?? '';
-    this.api.placeOnDay({ employeeId, date: this.date(), storeId: store.storeId }).subscribe(() => {
-      this.addOpen.set(false);
-      this.toast.success(`${who} · ${store.storeName}`);
+    const who = this.addPeople().find((p) => p.employeeId === this.addId());
+    if (!store || !who || this.addSaving()) return;
+    this.addSaving.set(true);
+    this.api.bringToStore({ employeeId: who.employeeId, date: this.date(), storeId: store.storeId }).subscribe({
+      next: () => {
+        this.addSaving.set(false);
+        this.addOpen.set(false);
+        this.toast.success(who.sameArea ? `${who.name} · ${store.storeName}` : `${who.name} · ${store.storeName} (from ${who.areaName})`);
+        this.load();
+      },
+      error: () => this.addSaving.set(false),
+    });
+  }
+
+  /** Camera: someone brought in from another area by mistake goes back (they count at home again). */
+  protected async sendBack(r: TimeClockRow): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Send back?',
+      message: `${r.name} goes back to ${r.areaName ?? 'their area'} for this day.`,
+      icon: 'bi-arrow-return-left',
+      confirmText: 'Send back',
+    });
+    if (!ok) return;
+    this.api.sendBackFromStore(r.employeeId, this.date()).subscribe(() => {
+      this.toast.success(`${r.name} · sent back`);
       this.load();
     });
   }
@@ -563,12 +604,21 @@ export class TimeClockPage implements OnInit {
 
   // ---------- PDF ----------
 
+  /**
+   * The day's store report, for the area in view: a card per store with who the camera showed (in, out, uniform)
+   * and the cleaning, inventory and deposit. The logs are read again first, so the report is what is saved.
+   */
+  private async report(): Promise<StoreReport> {
+    const logs = await firstValueFrom(this.api.storeLogs(this.areaId, this.date()));
+    return storeReport(this.date(), logs, this.day(), this.areaName());
+  }
+
   protected async downloadPdf(): Promise<void> {
-    const d = this.day();
-    if (!d || this.pdfBusy()) return;
+    if (!this.day() || this.pdfBusy()) return;
     this.pdfBusy.set('download');
     try {
-      await downloadBlob(await buildTimeClockPdf(d, this.areaName()), timeClockPdfName(d, this.areaName()));
+      const report = await this.report();
+      await downloadBlob(await buildStoreReportPdf(report), storeReportName(report, 'pdf'));
     } catch {
       this.toast.error("Couldn't create the PDF. Please try again.");
     } finally {
@@ -576,13 +626,13 @@ export class TimeClockPage implements OnInit {
     }
   }
 
-  /** The day's sheet as one picture: easier to save and post in a chat than a PDF. */
+  /** The report as one picture: easier to save and post in a chat than a PDF. */
   protected async downloadImage(): Promise<void> {
-    const d = this.day();
-    if (!d || this.pdfBusy()) return;
+    if (!this.day() || this.pdfBusy()) return;
     this.pdfBusy.set('image');
     try {
-      await downloadBlob(await buildTimeClockImage(d, this.areaName()), timeClockImageName(d, this.areaName()));
+      const report = await this.report();
+      await downloadBlob(await buildStoreReportImage(report), storeReportName(report, 'png'));
     } catch {
       this.toast.error("Couldn't create the image. Please try again.");
     } finally {
@@ -592,14 +642,13 @@ export class TimeClockPage implements OnInit {
 
   /** Share sheet with the PDF (WhatsApp, Mail…); downloads it where sharing files isn't possible. */
   protected async sharePdf(): Promise<void> {
-    const d = this.day();
-    if (!d || this.pdfBusy()) return;
+    if (!this.day() || this.pdfBusy()) return;
     this.pdfBusy.set('share');
     try {
-      const blob = await buildTimeClockPdf(d, this.areaName());
-      const name = timeClockPdfName(d, this.areaName());
-      const title = `Attendance · ${this.areaName() ?? 'All areas'} · ${formatDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}`;
-      if ((await sharePdf(blob, name, title)) === 'unsupported') {
+      const report = await this.report();
+      const blob = await buildStoreReportPdf(report);
+      const name = storeReportName(report, 'pdf');
+      if ((await sharePdf(blob, name, `Store report · ${report.area} · ${formatDay(report.date, { weekday: 'short', month: 'short', day: 'numeric' })}`)) === 'unsupported') {
         await downloadBlob(blob, name);
         this.toast.info('PDF downloaded. Attach it to your message.');
       }

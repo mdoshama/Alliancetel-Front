@@ -1,10 +1,12 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { ConfirmService } from '../../core/confirm.service';
 import { today } from '../../core/date-utils';
 import { money } from '../../core/late-penalty';
 import { StoreLogView, TimeClockDay, TimeClockRow } from '../../core/models';
 import { formatTime } from '../../core/store-hours';
+import { CLEANING_KINDS, UNIFORM_PARTS, peopleByStore, uniformText } from './store-report';
 import { ToastService } from '../../core/toast.service';
 
 type Show = 'all' | 'todo' | 'done';
@@ -16,29 +18,12 @@ const CHECKS: { id: Check; label: string; icon: string }[] = [
   { id: 'inventory', label: 'Inventory', icon: 'bi-box-seam' },
   { id: 'deposit', label: 'Deposit', icon: 'bi-safe' },
 ];
-/** What the cleaning was (several can be ticked). */
-const CLEANING: { id: string; label: string }[] = [
-  { id: 'SWEEP', label: 'Sweep' },
-  { id: 'MOP', label: 'Mop' },
-  { id: 'DUST', label: 'Dusting' },
-  { id: 'TRASH', label: 'Trash' },
-  { id: 'DEEP_CLEAN', label: 'Deep clean' },
-];
-/** The parts of the uniform that can be marked missing, per person. */
-const UNIFORM: { id: string; label: string }[] = [
-  { id: 'SHIRT', label: 'Shirt' },
-  { id: 'JACKET', label: 'Jacket' },
-  { id: 'PANT', label: 'Pant' },
-  { id: 'SHOES', label: 'Shoes' },
-  { id: 'NAME_TAG', label: 'Name tag' },
-];
-
 /**
  * Time Clock › Camera: the daily store log. Back office watches each store's cameras and fills one card per store
  * here, in place of the camera team's Excel sheet. Per person: when the camera showed them come in and leave (the
  * camera time, kept apart from their own clock-in by NTID, and where the late penalty comes from) and their
- * uniform (right, or what is missing). Per store: the cleaning (what kind, and when), the inventory, and the
- * deposit (who made it, and when). When the person on camera isn't the one scheduled, they are swapped from the
+ * uniform (right, or what is missing). Per store: the cleaning (what kind, when, and who did it), the inventory,
+ * and the deposit (who made it, and when). When the person on camera isn't the one scheduled, they are swapped from the
  * card too, which changes the published schedule. Every field saves as soon as it is left; a count on each card
  * shows what is still missing.
  */
@@ -122,6 +107,8 @@ const UNIFORM: { id: string; label: string }[] = [
                         @else if (r.cameraIn) { <span class="tc-pill is-green">On time</span> }
                         @else { <span class="tc-pill is-gray">Not seen yet</span> }
                         @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
+                        <!-- Brought in from another area for the day -->
+                        @if (isGuest(r, s)) { <span class="tc-pill is-blue"><i class="bi bi-box-arrow-in-down-right"></i> From {{ r.areaName }}</span> }
                         <!-- Their own clock-in by NTID, for comparison only -->
                         @if (r.clockIn) { <span class="tc-muted" title="Their own clock-in (NTID)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }}</span> }
                       </div>
@@ -137,8 +124,19 @@ const UNIFORM: { id: string; label: string }[] = [
                       </label>
                       <!-- Not coming (off, sick, no show): take them off the day and pick who covers -->
                       @if (canChange() && r.scheduled && !r.clockIn && !r.cameraIn) {
-                        <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Not coming · who covers?" [attr.aria-label]="r.name + ' is not coming'"
-                                (click)="out.emit(r)"><i class="bi bi-person-x"></i></button>
+                        @if (isGuest(r, s)) {
+                          <!-- Brought in by mistake: back to their own area -->
+                          <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Send back to their area" [attr.aria-label]="'Send ' + r.name + ' back'"
+                                  (click)="back.emit(r)"><i class="bi bi-arrow-return-left"></i></button>
+                        } @else {
+                          <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Not coming · who covers?" [attr.aria-label]="r.name + ' is not coming'"
+                                  (click)="out.emit(r)"><i class="bi bi-person-x"></i></button>
+                        }
+                      }
+                      <!-- Entered by mistake: remove the camera time (the times can also just be retyped) -->
+                      @if (canEdit() && r.cameraEntryId !== null) {
+                        <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Remove the camera time" [attr.aria-label]="'Remove the camera time of ' + r.name"
+                                [disabled]="busyPerson() === r.employeeId" (click)="remove(r)"><i class="bi bi-trash"></i></button>
                       }
                     </div>
                     <!-- Uniform: right, or what is missing (once the camera time is in) -->
@@ -194,12 +192,12 @@ const UNIFORM: { id: string; label: string }[] = [
                 }
                 <input #timeEl type="time" class="form-control" [value]="hm(timeOf(s, c.id))" [disabled]="!canEdit() || skipped(s, c.id)"
                        (blur)="setTime(s, c.id, timeEl.value)" (keydown.enter)="timeEl.blur()" [attr.aria-label]="c.label + ' time, ' + s.storeName" />
-                @if (c.id === 'deposit') {
-                  <!-- Who made the deposit -->
-                  <select #byEl class="form-select" [disabled]="!canEdit() || s.depositNotDone" (change)="setDepositBy(s, byEl.value)" [attr.aria-label]="'Deposit by, ' + s.storeName">
-                    <option value="" [selected]="s.depositById === null">By whom?</option>
-                    @for (p of depositChoices(s); track p.id) {
-                      <option [value]="p.id" [selected]="s.depositById === p.id">{{ p.name }}</option>
+                @if (c.id !== 'inventory') {
+                  <!-- Who did the cleaning / made the deposit -->
+                  <select #byEl class="form-select" [disabled]="!canEdit() || skipped(s, c.id)" (change)="setBy(s, c.id, byEl.value)" [attr.aria-label]="c.label + ' by, ' + s.storeName">
+                    <option value="" [selected]="byId(s, c.id) === null">By whom?</option>
+                    @for (p of byChoices(s, c.id); track p.id) {
+                      <option [value]="p.id" [selected]="byId(s, c.id) === p.id">{{ p.name }}</option>
                     }
                   </select>
                 }
@@ -226,6 +224,7 @@ const UNIFORM: { id: string; label: string }[] = [
 export class StoreLog {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
 
   /** The page's area filter; null = every area. */
   readonly areaId = input.required<number | null>();
@@ -240,10 +239,13 @@ export class StoreLog {
   readonly out = output<TimeClockRow>();
   /** Someone else is working at this store: the page asks who (the published schedule changes). */
   readonly add = output<StoreLogView>();
+  /** Someone brought in from another area should go back. */
+  readonly back = output<TimeClockRow>();
 
   protected readonly checks = CHECKS;
-  protected readonly cleaning = CLEANING;
-  protected readonly uniform = UNIFORM;
+  protected readonly cleaning = CLEANING_KINDS;
+  protected readonly uniform = UNIFORM_PARTS;
+  protected readonly uniformText = uniformText;
   protected readonly total = CHECKS.length;
   protected readonly hours = formatTime;
   protected readonly money = money;
@@ -262,16 +264,7 @@ export class StoreLog {
     return this.logs().filter((s) => show === 'all' || (show === 'done') === (s.done === this.total));
   });
   /** Who works at each store that day, and anyone else seen or clocked in there. */
-  private readonly byStore = computed(() => {
-    const map = new Map<number, TimeClockRow[]>();
-    const d = this.day();
-    for (const r of [...(d?.rows ?? []), ...(d?.others ?? []).filter((o) => !!o.clockIn || !!o.cameraIn)]) {
-      if (r.storeId === null) continue;
-      if (!map.has(r.storeId)) map.set(r.storeId, []);
-      map.get(r.storeId)!.push(r);
-    }
-    return map;
-  });
+  private readonly byStore = computed(() => peopleByStore(this.day()));
 
   constructor() {
     effect(() => {
@@ -307,6 +300,11 @@ export class StoreLog {
     return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
   }
 
+  /** Working here for the day from another area. */
+  protected isGuest(r: TimeClockRow, s: StoreLogView): boolean {
+    return r.areaId !== null && s.areaId !== null && r.areaId !== s.areaId;
+  }
+
   /** "09:54" from "09:54:00", for a time field. */
   protected hm(time: string | null | undefined): string {
     return time ? time.slice(0, 5) : '';
@@ -332,7 +330,7 @@ export class StoreLog {
   /** "Not done": the camera shows it never happened. Tapping it again clears it. */
   protected toggleSkip(s: StoreLogView, check: Check): void {
     const on = !this.skipped(s, check);
-    this.patch(s, check === 'cleaning' ? { cleaningNotDone: on, cleaningAt: null, cleaningTypes: [] }
+    this.patch(s, check === 'cleaning' ? { cleaningNotDone: on, cleaningAt: null, cleaningTypes: [], cleaningById: null, cleaningByName: null }
       : check === 'inventory' ? { inventoryNotDone: on, inventoryAt: null }
         : { depositNotDone: on, depositAt: null, depositById: null, depositByName: null });
   }
@@ -343,19 +341,26 @@ export class StoreLog {
     this.patch(s, { cleaningTypes: has ? s.cleaningTypes.filter((k) => k !== kind) : [...s.cleaningTypes, kind] });
   }
 
-  /** Who can have made the deposit: the people at the store that day (and whoever is already saved). */
-  protected depositChoices(s: StoreLogView): { id: number; name: string }[] {
+  /** Who did the cleaning, or made the deposit. */
+  protected byId(s: StoreLogView, check: Check): number | null {
+    return check === 'cleaning' ? s.cleaningById : check === 'deposit' ? s.depositById : null;
+  }
+
+  /** Who it can have been: the people at the store that day (and whoever is already saved). */
+  protected byChoices(s: StoreLogView, check: Check): { id: number; name: string }[] {
     const list = this.peopleAt(s.storeId).map((r) => ({ id: r.employeeId, name: r.name }));
-    if (s.depositById !== null && !list.some((p) => p.id === s.depositById)) {
-      list.push({ id: s.depositById, name: s.depositByName ?? '' });
+    const saved = this.byId(s, check);
+    if (saved !== null && !list.some((p) => p.id === saved)) {
+      list.push({ id: saved, name: (check === 'cleaning' ? s.cleaningByName : s.depositByName) ?? '' });
     }
     return list;
   }
 
-  protected setDepositBy(s: StoreLogView, value: string): void {
+  protected setBy(s: StoreLogView, check: Check, value: string): void {
     const id = value ? Number(value) : null;
-    if (id === s.depositById) return;
-    this.patch(s, { depositById: id, depositByName: this.depositChoices(s).find((p) => p.id === id)?.name ?? null });
+    if (id === this.byId(s, check)) return;
+    const name = this.byChoices(s, check).find((p) => p.id === id)?.name ?? null;
+    this.patch(s, check === 'cleaning' ? { cleaningById: id, cleaningByName: name } : { depositById: id, depositByName: name });
   }
 
   /** Changes the store's log and saves it straight away. */
@@ -368,6 +373,7 @@ export class StoreLog {
       cleaningAt: this.hm(next.cleaningAt) || null,
       cleaningNotDone: next.cleaningNotDone,
       cleaningTypes: next.cleaningTypes,
+      cleaningById: next.cleaningById,
       inventoryAt: this.hm(next.inventoryAt) || null,
       inventoryNotDone: next.inventoryNotDone,
       depositAt: this.hm(next.depositAt) || null,
@@ -389,15 +395,6 @@ export class StoreLog {
   }
 
   // ---------- Each person: uniform ----------
-
-  /** "Uniform", "Uniform right", or what is missing ("No jacket, name tag"). */
-  protected uniformText(r: TimeClockRow): string {
-    if (r.uniformOk === true) return 'Uniform right';
-    if (r.uniformOk === false) {
-      return 'No ' + UNIFORM.filter((u) => r.uniformMissing.includes(u.id)).map((u) => u.label.toLowerCase()).join(', ');
-    }
-    return 'Uniform';
-  }
 
   /** "All right": nothing missing. Tapping it again clears the uniform (not looked at). */
   protected setUniformOk(r: TimeClockRow): void {
@@ -458,6 +455,27 @@ export class StoreLog {
         this.busyPerson.set(null);
         el.value = this.hm(r.cameraIn);
       },
+    });
+  }
+
+  /** Entered for the wrong person: takes their camera time away (in, out, uniform and any penalty), after asking. */
+  protected async remove(r: TimeClockRow): Promise<void> {
+    if (r.cameraEntryId === null) return;
+    const ok = await this.confirm.ask({
+      title: 'Remove camera time?',
+      message: `${r.name}: in ${formatTime(r.cameraIn)}${r.cameraOut ? ', out ' + formatTime(r.cameraOut) : ''}.`,
+      icon: 'bi-trash',
+      confirmText: 'Remove',
+    });
+    if (!ok) return;
+    this.busyPerson.set(r.employeeId);
+    this.api.cameraRemove(r.cameraEntryId).subscribe({
+      next: () => {
+        this.busyPerson.set(null);
+        this.toast.success(`${r.name} · camera time removed`);
+        this.changed.emit();
+      },
+      error: () => this.busyPerson.set(null),
     });
   }
 

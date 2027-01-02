@@ -1217,6 +1217,9 @@ export interface StoreLogView {
   cleaningNotDone: boolean;
   /** What the cleaning was: "SWEEP", "MOP", "DUST", "TRASH", "DEEP_CLEAN". */
   cleaningTypes: string[];
+  /** Who did the cleaning. */
+  cleaningById: number | null;
+  cleaningByName: string | null;
   inventoryAt: string | null;
   inventoryNotDone: boolean;
   depositAt: string | null;
@@ -1233,8 +1236,25 @@ export interface StoreLogView {
 }
 
 /** A store's log as it is saved (times as "09:54"). */
-export type StoreLogRequest = Pick<StoreLogView, 'cleaningAt' | 'cleaningNotDone' | 'cleaningTypes' | 'inventoryAt' | 'inventoryNotDone'
+export type StoreLogRequest = Pick<StoreLogView, 'cleaningAt' | 'cleaningNotDone' | 'cleaningTypes' | 'cleaningById' | 'inventoryAt' | 'inventoryNotDone'
   | 'depositAt' | 'depositNotDone' | 'depositById' | 'cameraOffline' | 'note'>;
+
+/** Someone who can be put to work at a store on a day: store staff of every area that is on. */
+export interface BringCandidate {
+  employeeId: number;
+  name: string;
+  employeeCode: string;
+  areaId: number;
+  areaName: string;
+  /** They belong to the store's own area (the others are brought in for the day). */
+  sameArea: boolean;
+  /** They work that day; `where` is the store (their own, or the one they cover). */
+  working: boolean;
+  where: string | null;
+  /** Already brought into another area that day, so they can't be taken. */
+  away: boolean;
+  universalFloater: boolean;
+}
 
 /** One person written on the camera team's sheet for the day, with who it most likely is. */
 export interface CameraLine {

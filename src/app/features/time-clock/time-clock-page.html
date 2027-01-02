@@ -76,7 +76,7 @@
         </div>
       }
     }
-    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" />
+    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" (back)="sendBack($event)" />
   } @else {
     <app-camera-sheet [areaId]="areaId" [areaName]="areaName() ?? ''" [date]="date()" (saved)="load()" />
   }
@@ -491,31 +491,49 @@
   </ng-container>
 </app-modal>
 
-<!-- Camera: who is really working at this store -->
+<!-- Camera: who is really working at this store (anyone in the market) -->
 <app-modal [open]="addOpen()" title="Who is working here?" (closed)="addOpen.set(false)">
   @if (addStore(); as s) {
     <div class="tc-modal-who" [style.--store-color]="s.storeColor">
       <span class="tc-store-dot"></span>
       <div><div class="fw-semibold">{{ s.storeName }}</div><div class="tc-muted">{{ format(date(), { weekday: 'short', month: 'short', day: 'numeric' }) }}</div></div>
     </div>
-    <div class="tc-search mb-2"><i class="bi bi-search"></i>
-      <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="addSearch()" (ngModelChange)="addSearch.set($event)" aria-label="Find" />
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      <select class="form-select w-auto" [ngModel]="addArea()" (ngModelChange)="addArea.set($event)" aria-label="Area">
+        <option [ngValue]="null">All areas</option>
+        @for (a of addAreas(); track a.id) {
+          <option [ngValue]="a.id">{{ a.name }}</option>
+        }
+      </select>
+      <div class="tc-search flex-fill"><i class="bi bi-search"></i>
+        <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="addSearch()" (ngModelChange)="addSearch.set($event)" aria-label="Find" />
+      </div>
     </div>
-    <div class="tc-pick-list">
-      @for (c of addChoices(); track c.row.employeeId) {
-        <button type="button" class="tc-pick" [class.active]="addId() === c.row.employeeId" (click)="addId.set(c.row.employeeId)">
-          <span class="tc-avatar" [class.is-off]="!c.where">{{ initials(c.row.name) }}</span>
-          <span class="fw-semibold">{{ c.row.name }}</span>
-          <span class="tc-pill ms-auto" [class.is-gray]="!c.where" [class.is-blue]="!!c.where">{{ c.where ?? 'Off' }}</span>
-        </button>
-      } @empty {
-        <div class="tc-muted">Nobody found</div>
-      }
-    </div>
+    @if (addLoading()) {
+      <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+    } @else {
+      <div class="tc-pick-list">
+        @for (c of addChoices(); track c.employeeId) {
+          <button type="button" class="tc-pick" [class.active]="addId() === c.employeeId" [disabled]="c.away" (click)="addId.set(c.employeeId)">
+            <span class="tc-avatar" [class.is-off]="!c.working">{{ initials(c.name) }}</span>
+            <span class="text-start">
+              <span class="fw-semibold d-block">{{ c.name }}</span>
+              @if (!c.sameArea) { <span class="tc-muted d-block">{{ c.areaName }}</span> }
+            </span>
+            <span class="tc-pill ms-auto" [class.is-gray]="!c.working" [class.is-blue]="c.working && !c.away" [class.is-amber]="c.away">{{ c.away ? 'Covering ' + c.where : (c.where ?? 'Off') }}</span>
+          </button>
+        } @empty {
+          <div class="tc-muted">Nobody found</div>
+        }
+      </div>
+    }
   }
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="addOpen.set(false)">Cancel</button>
-    <button type="button" class="btn btn-primary px-4" [disabled]="addId() === null" (click)="saveAdd()"><i class="bi bi-check-lg me-1"></i>Save</button>
+    <button type="button" class="btn btn-primary px-4" [disabled]="addId() === null || addSaving()" (click)="saveAdd()">
+      @if (addSaving()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-check-lg me-1"></i> }
+      Save
+    </button>
   </ng-container>
 </app-modal>
 
