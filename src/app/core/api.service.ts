@@ -410,7 +410,15 @@ export class ApiService {
     body.append('file', file, file.name);
     return this.http.post<CameraPreview>(`${this.base}/time-clock/camera/preview`, body, { params: toParams({ areaId, date }) });
   }
-  /** Clocks in the people confirmed from the camera sheet; whoever is already in is left as they were. */
+  /** Enters (or corrects) the camera time of someone's day. Their own clock-in (by NTID) is a separate record. */
+  cameraClock(body: { employeeId: number; date: string; clockIn: string; clockOut: string | null }): Observable<TimeClockRow> {
+    return this.http.put<TimeClockRow>(`${this.base}/time-clock/camera/entry`, body);
+  }
+  /** Removes a camera time entered by mistake. */
+  cameraRemove(cameraEntryId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/time-clock/camera/entry/${cameraEntryId}`);
+  }
+  /** Gives a camera time to the people confirmed from the camera sheet; whoever has one already is left as they were. */
   cameraConfirm(date: string, entries: { employeeId: number; time: string }[]): Observable<{ date: string; saved: number; alreadyIn: number }> {
     return this.http.post<{ date: string; saved: number; alreadyIn: number }>(`${this.base}/time-clock/camera/confirm`, { date, entries });
   }

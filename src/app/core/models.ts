@@ -1069,6 +1069,13 @@ export interface TimeClockRow {
   /** An admin excused the penalty: on record, not counted. */
   penaltyWaived: boolean;
   penaltyNote: string | null;
+  /** The camera team's record of the day (a penalty is excused by this id); null when they entered nothing. */
+  cameraEntryId: number | null;
+  /** When the camera showed them coming in: kept apart from clockIn (their own, by NTID). The penalty comes from it. */
+  cameraIn: string | null;
+  cameraOut: string | null;
+  /** Minutes late by the camera time. */
+  cameraLate: number;
 }
 
 /** The company's late penalty rule, set by an admin. */

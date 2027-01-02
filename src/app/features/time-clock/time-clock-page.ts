@@ -6,7 +6,7 @@ import { LiveService } from '../../core/live.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { addDays, formatDay, today } from '../../core/date-utils';
 import { Area, OutReason, PenaltyTotal, StoreLogView, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
-import { addMinutes, companyNow, lateMinutes, latePenalty, money, ruleSummary } from '../../core/late-penalty';
+import { addMinutes, companyNow, lateMinutes, money, ruleSummary } from '../../core/late-penalty';
 import { buildTimeClockImage, timeClockImageName } from '../../core/time-clock-image';
 import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
 import { buildTimeClockPdf, timeClockPdfName } from '../../core/time-clock-pdf';
@@ -92,7 +92,8 @@ export class TimeClockPage implements OnInit {
     const d = this.day();
     if (!r || !d || !this.lateTime()) return null;
     const minutes = lateMinutes(r.opensAt, this.lateTime(), d.graceMinutes);
-    return { minutes, penalty: r.scheduled ? latePenalty(minutes, d.penaltyRule, r) : null };
+    // Nothing is charged for this clock-in: the late penalty comes from the camera time (Camera tab).
+    return { minutes, penalty: null as number | null };
   });
 
   /** The late penalty: the rule in force (set in Payroll) and the month's totals. */
@@ -318,8 +319,7 @@ export class TimeClockPage implements OnInit {
         next: (row) => {
           this.busy.set(null);
           this.lateOpen.set(false);
-          const cost = row.penalty != null ? ` · ${money(row.penalty)}` : '';
-          this.toast.success(row.minutesLate > 0 ? `${r.name} · ${row.minutesLate} min late${cost}` : `${r.name} · in ${this.time(row.clockIn)}`);
+          this.toast.success(row.minutesLate > 0 ? `${r.name} · ${row.minutesLate} min late` : `${r.name} · in ${this.time(row.clockIn)}`);
           this.load();
         },
         error: () => this.busy.set(null),
@@ -328,9 +328,10 @@ export class TimeClockPage implements OnInit {
 
   /** Admins: excuse this late penalty (it stays on record, not counted), or charge it again. */
   protected togglePenalty(r: TimeClockRow): void {
-    if (r.entryId == null || r.penalty == null) return;
+    // The penalty is on the camera entry of the day.
+    if (r.cameraEntryId == null || r.penalty == null) return;
     const waive = !r.penaltyWaived;
-    this.api.waivePenalty(r.entryId, waive, waive ? this.editWaiveNote || null : null).subscribe((row) => {
+    this.api.waivePenalty(r.cameraEntryId, waive, waive ? this.editWaiveNote || null : null).subscribe((row) => {
       this.editRow.set({ ...r, penaltyWaived: row.penaltyWaived, penaltyNote: row.penaltyNote });
       this.toast.success(waive ? `${r.name} · penalty excused` : `${r.name} · penalty charged`);
       this.load();

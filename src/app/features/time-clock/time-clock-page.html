@@ -152,10 +152,6 @@
                 <span class="tc-pill is-green"><i class="bi bi-box-arrow-in-right"></i> {{ time(r.clockIn) }}</span>
                 @if (r.minutesLate > 0) {
                   <span class="tc-pill is-amber">{{ r.minutesLate }} min late</span>
-                  @if (r.penalty !== null) {
-                    <span class="tc-pill" [class.is-red]="!r.penaltyWaived" [class.is-gray]="r.penaltyWaived" [class.tc-excused]="r.penaltyWaived"
-                          [title]="r.penaltyWaived ? 'Excused' + (r.penaltyNote ? ' · ' + r.penaltyNote : '') : 'Late penalty'">{{ money(r.penalty) }}</span>
-                  }
                 } @else {
                   <span class="tc-pill is-green">On time</span>
                 }
@@ -164,6 +160,14 @@
                 <span class="tc-pill is-red"><i class="bi bi-x-circle-fill"></i> Not in</span>
               } @else if (!isFuture()) {
                 <span class="tc-pill is-gray">Waiting</span>
+              }
+              <!-- What the camera team saw: a separate record, and where the late penalty comes from -->
+              @if (r.cameraIn) {
+                <span class="tc-pill is-blue" title="Camera time"><i class="bi bi-camera-video"></i> {{ time(r.cameraIn) }}@if (r.cameraLate > 0) { · {{ r.cameraLate }} min late }</span>
+                @if (r.penalty !== null) {
+                  <span class="tc-pill" [class.is-red]="!r.penaltyWaived" [class.is-gray]="r.penaltyWaived" [class.tc-excused]="r.penaltyWaived"
+                        [title]="r.penaltyWaived ? 'Excused' + (r.penaltyNote ? ' · ' + r.penaltyNote : '') : 'Late penalty (camera time)'">{{ money(r.penalty) }}</span>
+                }
               }
               @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
               @if (r.note) { <span class="tc-muted fst-italic">{{ r.note }}</span> }
@@ -428,12 +432,12 @@
       </div>
     </div>
     @if (r.penalty !== null) {
-      <!-- The late penalty on this clock-in; admins can excuse it. -->
+      <!-- The late penalty, from the camera time of this day; admins can excuse it. -->
       <div class="tc-penalty-box" [class.is-excused]="r.penaltyWaived">
         <div class="d-flex align-items-center gap-2">
           <i class="bi bi-cash-coin fs-5"></i>
           <div class="flex-grow-1">
-            <div class="fw-semibold">{{ r.minutesLate }} min late · <span [class.tc-excused]="r.penaltyWaived">{{ money(r.penalty) }}</span></div>
+            <div class="fw-semibold"><i class="bi bi-camera-video"></i> {{ r.cameraLate }} min late · <span [class.tc-excused]="r.penaltyWaived">{{ money(r.penalty) }}</span></div>
             @if (r.penaltyWaived) { <div class="tc-muted">Excused@if (r.penaltyNote) { · {{ r.penaltyNote }} }</div> }
           </div>
           @if (day()?.canSetPenalty) {

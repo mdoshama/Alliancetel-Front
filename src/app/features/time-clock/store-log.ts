@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { today } from '../../core/date-utils';
 import { StoreLogView, TimeClockDay, TimeClockRow } from '../../core/models';
+import { money } from '../../core/late-penalty';
 import { formatTime } from '../../core/store-hours';
 import { ToastService } from '../../core/toast.service';
 
@@ -22,7 +23,8 @@ const TOTAL = 6;
 
 /**
  * Time Clock › Camera: the daily store log. Back office watches each store's cameras and fills one card per store
- * here, in place of the camera team's Excel sheet: who came in and left (their clock-in and clock-out), when the
+ * here, in place of the camera team's Excel sheet: who came in and left (the camera time, kept apart from the
+ * person's own clock-in by NTID, and where the late penalty comes from), when the
  * store opened and closed, cleaning, inventory, deposit and the uniform. When the person on camera isn't the one
  * scheduled, they are swapped from the card too, which changes the published schedule. Every field saves as soon
  * as it is left; a count on each card shows what is still missing.
@@ -89,27 +91,32 @@ const TOTAL = 6;
               <div class="sl-people">
                 @for (r of people; track r.employeeId) {
                   <div class="tc-row sl-person">
-                    <span class="tc-avatar" [class.is-off]="!r.clockIn">{{ initials(r.name) }}</span>
+                    <span class="tc-avatar" [class.is-off]="!r.cameraIn">{{ initials(r.name) }}</span>
                     <div class="tc-who">
                       <div class="tc-name">{{ r.name }}</div>
                       <div class="tc-tags">
-                        @if (r.clockIn && r.minutesLate > 0) { <span class="tc-pill is-amber">{{ r.minutesLate }} min late</span> }
-                        @else if (r.clockIn) { <span class="tc-pill is-green">On time</span> }
-                        @else { <span class="tc-pill is-gray">Not in yet</span> }
+                        @if (r.cameraIn && r.cameraLate > 0) {
+                          <span class="tc-pill is-amber">{{ r.cameraLate }} min late</span>
+                          @if (r.penalty !== null) { <span class="tc-pill" [class.is-red]="!r.penaltyWaived" [class.is-gray]="r.penaltyWaived" [class.tc-excused]="r.penaltyWaived">{{ money(r.penalty) }}</span> }
+                        }
+                        @else if (r.cameraIn) { <span class="tc-pill is-green">On time</span> }
+                        @else { <span class="tc-pill is-gray">Not seen yet</span> }
+                        <!-- Their own clock-in by NTID, for comparison only -->
+                        @if (r.clockIn) { <span class="tc-muted" title="Their own clock-in (NTID)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }}</span> }
                         @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
                       </div>
                     </div>
                     <div class="sl-times">
                       <label class="sl-field"><span>In</span>
-                        <input #inEl type="time" class="form-control sl-time" [value]="hm(r.clockIn)" [disabled]="!canEdit() || busyPerson() === r.employeeId"
-                               (blur)="setIn(r, inEl)" (keydown.enter)="inEl.blur()" [attr.aria-label]="'Clock in, ' + r.name" />
+                        <input #inEl type="time" class="form-control sl-time" [value]="hm(r.cameraIn)" [disabled]="!canEdit() || busyPerson() === r.employeeId"
+                               (blur)="setIn(r, inEl)" (keydown.enter)="inEl.blur()" [attr.aria-label]="'Camera in, ' + r.name" />
                       </label>
                       <label class="sl-field"><span>Out</span>
-                        <input #outEl type="time" class="form-control sl-time" [value]="hm(r.clockOut)" [disabled]="!canEdit() || !r.clockIn || busyPerson() === r.employeeId"
-                               (blur)="setOut(r, outEl)" (keydown.enter)="outEl.blur()" [attr.aria-label]="'Clock out, ' + r.name" />
+                        <input #outEl type="time" class="form-control sl-time" [value]="hm(r.cameraOut)" [disabled]="!canEdit() || !r.cameraIn || busyPerson() === r.employeeId"
+                               (blur)="setOut(r, outEl)" (keydown.enter)="outEl.blur()" [attr.aria-label]="'Camera out, ' + r.name" />
                       </label>
                       <!-- Not coming (off, sick, no show): take them off the day and pick who covers -->
-                      @if (canChange() && r.scheduled && !r.clockIn) {
+                      @if (canChange() && r.scheduled && !r.clockIn && !r.cameraIn) {
                         <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Not coming · who covers?" [attr.aria-label]="r.name + ' is not coming'"
                                 (click)="out.emit(r)"><i class="bi bi-person-x"></i></button>
                       }
@@ -194,6 +201,7 @@ export class StoreLog {
   protected readonly checks = CHECKS;
   protected readonly total = TOTAL;
   protected readonly hours = formatTime;
+  protected readonly money = money;
   protected readonly logs = signal<StoreLogView[]>([]);
   protected readonly loading = signal(true);
   protected readonly show = signal<Show>('all');
@@ -212,7 +220,7 @@ export class StoreLog {
   private readonly byStore = computed(() => {
     const map = new Map<number, TimeClockRow[]>();
     const d = this.day();
-    for (const r of [...(d?.rows ?? []), ...(d?.others ?? []).filter((o) => !!o.clockIn)]) {
+    for (const r of [...(d?.rows ?? []), ...(d?.others ?? []).filter((o) => !!o.clockIn || !!o.cameraIn)]) {
       if (r.storeId === null) continue;
       if (!map.has(r.storeId)) map.set(r.storeId, []);
       map.get(r.storeId)!.push(r);
@@ -325,47 +333,60 @@ export class StoreLog {
 
   // ---------- Who came in and left ----------
 
-  /** The clock-in time typed for someone: clocks them in, or corrects the time they have. */
+  /**
+   * The camera "in" time typed for someone: saved on the camera record (never on their own clock-in by NTID), and
+   * what the late penalty is worked out from. Emptying it removes the camera record.
+   */
   protected setIn(r: TimeClockRow, el: HTMLInputElement): void {
     const time = el.value;
-    if (!time || time === this.hm(r.clockIn)) {
-      el.value = this.hm(r.clockIn); // a clock-in isn't removed from here
+    if (time === this.hm(r.cameraIn)) return;
+    if (!time) {
+      if (r.cameraEntryId === null) return;
+      this.busyPerson.set(r.employeeId);
+      this.api.cameraRemove(r.cameraEntryId).subscribe({
+        next: () => {
+          this.busyPerson.set(null);
+          this.toast.success(`${r.name} · camera time removed`);
+          this.changed.emit();
+        },
+        error: () => {
+          this.busyPerson.set(null);
+          el.value = this.hm(r.cameraIn);
+        },
+      });
       return;
     }
     this.busyPerson.set(r.employeeId);
-    const call = r.entryId === null
-      ? this.api.clockIn({ employeeId: r.employeeId, date: this.date(), time, storeId: r.storeId })
-      : this.api.correctTime(r.entryId, { clockIn: time, clockOut: this.hm(r.clockOut) || null, note: r.note });
-    call.subscribe({
-      next: () => {
+    this.api.cameraClock({ employeeId: r.employeeId, date: this.date(), clockIn: time, clockOut: this.hm(r.cameraOut) || null }).subscribe({
+      next: (row) => {
         this.busyPerson.set(null);
-        this.toast.success(`${r.name} · in ${formatTime(time)}`);
+        this.toast.success(row.cameraLate > 0 ? `${r.name} · ${row.cameraLate} min late` : `${r.name} · in ${formatTime(time)}`);
         this.changed.emit();
       },
       error: () => {
         this.busyPerson.set(null);
-        el.value = this.hm(r.clockIn);
+        el.value = this.hm(r.cameraIn);
       },
     });
   }
 
-  /** The clock-out time typed for someone already clocked in (empty clears it). */
+  /** The camera "out" time typed for someone the camera saw come in (empty clears it). */
   protected setOut(r: TimeClockRow, el: HTMLInputElement): void {
     const time = el.value || null;
-    if (r.entryId === null || !r.clockIn || time === (this.hm(r.clockOut) || null)) {
-      el.value = this.hm(r.clockOut);
+    if (!r.cameraIn || time === (this.hm(r.cameraOut) || null)) {
+      el.value = this.hm(r.cameraOut);
       return;
     }
     this.busyPerson.set(r.employeeId);
-    this.api.correctTime(r.entryId, { clockIn: this.hm(r.clockIn), clockOut: time, note: r.note }).subscribe({
+    this.api.cameraClock({ employeeId: r.employeeId, date: this.date(), clockIn: this.hm(r.cameraIn), clockOut: time }).subscribe({
       next: () => {
         this.busyPerson.set(null);
-        this.toast.success(time ? `${r.name} · out ${formatTime(time)}` : `${r.name} · clock-out cleared`);
+        this.toast.success(time ? `${r.name} · out ${formatTime(time)}` : `${r.name} · out time cleared`);
         this.changed.emit();
       },
       error: () => {
         this.busyPerson.set(null);
-        el.value = this.hm(r.clockOut);
+        el.value = this.hm(r.cameraOut);
       },
     });
   }
