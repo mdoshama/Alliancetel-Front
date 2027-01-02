@@ -60,7 +60,7 @@
         </div>
       }
     }
-    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" (back)="sendBack($event)" />
+    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" (back)="sendBack($event)" (edit)="openEdit($event)" />
 } @else if (day(); as d) {
   <!-- Changes not sent yet -->
   @if (d.canChange && d.pendingChanges > 0) {

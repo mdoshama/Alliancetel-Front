@@ -110,7 +110,15 @@ const CHECKS: { id: Check; label: string; icon: string }[] = [
                         <!-- Brought in from another area for the day -->
                         @if (isGuest(r, s)) { <span class="tc-pill is-blue"><i class="bi bi-box-arrow-in-down-right"></i> From {{ r.areaName }}</span> }
                         <!-- Their own clock-in by NTID, for comparison only -->
-                        @if (r.clockIn) { <span class="tc-muted" title="Their own clock-in (NTID)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }}</span> }
+                        @if (r.clockIn) {
+                          @if (canEdit()) {
+                            <!-- Fed from the stores' sheet: tap to correct or remove it -->
+                            <button type="button" class="tc-pill is-gray border-0" title="Their own clock-in (NTID) · tap to edit or remove" [attr.aria-label]="'Edit the clock-in of ' + r.name"
+                                    (click)="edit.emit(r)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }} <i class="bi bi-pencil"></i></button>
+                          } @else {
+                            <span class="tc-muted" title="Their own clock-in (NTID)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }}</span>
+                          }
+                        }
                       </div>
                     </div>
                     <div class="sl-times">
@@ -123,7 +131,7 @@ const CHECKS: { id: Check; label: string; icon: string }[] = [
                                (blur)="setOut(r, outEl)" (keydown.enter)="outEl.blur()" [attr.aria-label]="'Camera out, ' + r.name" />
                       </label>
                       <!-- Not coming (off, sick, no show): take them off the day and pick who covers -->
-                      @if (canChange() && r.scheduled && !r.clockIn && !r.cameraIn) {
+                      @if (canChange() && r.scheduled && !r.cameraIn) {
                         @if (isGuest(r, s)) {
                           <!-- Brought in by mistake: back to their own area -->
                           <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Send back to their area" [attr.aria-label]="'Send ' + r.name + ' back'"
@@ -241,6 +249,8 @@ export class StoreLog {
   readonly add = output<StoreLogView>();
   /** Someone brought in from another area should go back. */
   readonly back = output<TimeClockRow>();
+  /** Someone's own clock-in (by NTID, fed from the stores' sheet) should be corrected or removed. */
+  readonly edit = output<TimeClockRow>();
 
   protected readonly checks = CHECKS;
   protected readonly cleaning = CLEANING_KINDS;
