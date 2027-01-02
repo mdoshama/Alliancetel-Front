@@ -40,6 +40,9 @@ import {
   StoreRequest,
   UpcomingBirthday,
   RequestWindow,
+  CameraPreview,
+  StoreLogRequest,
+  StoreLogView,
   TimeClockDay,
   PenaltyRule,
   PenaltyTotal,
@@ -393,6 +396,23 @@ export class ApiService {
     const body = new FormData();
     body.append('file', file, file.name);
     return this.http.post<TimeSheetImport>(`${this.base}/time-clock/import`, body, { params: toParams({ date }) });
+  }
+  /** Each store's log for the day (opened, cleaning, inventory, uniform, deposit, closed). */
+  storeLogs(areaId: number | null, date: string): Observable<StoreLogView[]> {
+    return this.http.get<StoreLogView[]>(`${this.base}/time-clock/store-logs`, { params: toParams({ areaId, date }) });
+  }
+  saveStoreLog(storeId: number, date: string, body: StoreLogRequest): Observable<StoreLogView> {
+    return this.http.put<StoreLogView>(`${this.base}/time-clock/store-logs/${storeId}/${date}`, body);
+  }
+  /** Reads the camera team's Excel sheet for one area and day and matches its names to people. Saves nothing. */
+  cameraPreview(areaId: number, date: string, file: File): Observable<CameraPreview> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<CameraPreview>(`${this.base}/time-clock/camera/preview`, body, { params: toParams({ areaId, date }) });
+  }
+  /** Clocks in the people confirmed from the camera sheet; whoever is already in is left as they were. */
+  cameraConfirm(date: string, entries: { employeeId: number; time: string }[]): Observable<{ date: string; saved: number; alreadyIn: number }> {
+    return this.http.post<{ date: string; saved: number; alreadyIn: number }>(`${this.base}/time-clock/camera/confirm`, { date, entries });
   }
   clockOut(entryId: number, time: string | null): Observable<TimeClockRow> {
     return this.http.post<TimeClockRow>(`${this.base}/time-clock/${entryId}/clock-out`, { time });

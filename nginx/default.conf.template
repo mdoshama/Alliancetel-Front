@@ -55,6 +55,9 @@ server {
     }
 
     location /api/ {
+        # Sheets are uploaded through the API (Time Clock: the stores' time clock sheet, the camera team's Excel log,
+        # which grows every day). Matches the backend's own limit (spring.servlet.multipart.max-request-size).
+        client_max_body_size 6m;
         # A variable makes nginx resolve the name per request (through the resolver above) instead of once at startup.
         set $backend "${BACKEND_URL}";
         proxy_pass $backend;

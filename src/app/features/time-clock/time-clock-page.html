@@ -1,3 +1,15 @@
+<!-- Clock in, or the camera team's sheet (for the people who clock in) -->
+@if (day()?.canEdit) {
+  <div class="hr-tabs" role="tablist">
+    <button type="button" role="tab" class="hr-tab" [class.active]="view() === 'clock'" [attr.aria-selected]="view() === 'clock'" (click)="view.set('clock')">
+      <i class="bi bi-alarm"></i><span>Clock in</span>
+    </button>
+    <button type="button" role="tab" class="hr-tab" [class.active]="view() === 'camera'" [attr.aria-selected]="view() === 'camera'" (click)="view.set('camera')">
+      <i class="bi bi-camera-video"></i><span>Camera</span>
+    </button>
+  </div>
+}
+
 <!-- Toolbar: area, day, search, PDF -->
 <div class="tc-toolbar">
   <select class="form-select tc-area" [(ngModel)]="areaId" (ngModelChange)="load()" aria-label="Area">
@@ -20,6 +32,7 @@
     }
   </div>
 
+  @if (view() === 'clock') {
   <div class="tc-search">
     <i class="bi bi-search"></i>
     <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Find" />
@@ -48,9 +61,23 @@
     <button type="button" class="btn tc-icon-btn" title="Late penalty" [disabled]="!day()" (click)="openPenalty()"><i class="bi bi-cash-coin"></i></button>
     <button type="button" class="btn tc-icon-btn" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
   </div>
+  }
 </div>
 
-@if (day(); as d) {
+@if (view() === 'camera') {
+  <!-- The daily store log, filled here; or the camera team's Excel sheet, uploaded -->
+  <div class="d-flex mb-3">
+    <div class="hr-sort" role="group" aria-label="Camera">
+      <button type="button" class="hr-sort-btn" [class.active]="cameraMode() === 'log'" (click)="cameraMode.set('log')"><i class="bi bi-ui-checks-grid"></i> Daily log</button>
+      <button type="button" class="hr-sort-btn" [class.active]="cameraMode() === 'sheet'" (click)="cameraMode.set('sheet')"><i class="bi bi-upload"></i> Upload sheet</button>
+    </div>
+  </div>
+  @if (cameraMode() === 'log') {
+    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" (changed)="load()" />
+  } @else {
+    <app-camera-sheet [areaId]="areaId" [areaName]="areaName() ?? ''" [date]="date()" (saved)="load()" />
+  }
+} @else if (day(); as d) {
   <!-- Changes not sent yet -->
   @if (d.canChange && d.pendingChanges > 0) {
     <div class="tc-publish">

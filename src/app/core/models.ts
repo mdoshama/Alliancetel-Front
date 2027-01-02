@@ -1187,6 +1187,88 @@ export interface TimeSheetImport {
   notStaff: string[];
 }
 
+/**
+ * A store's log for one day (Time Clock › Camera): what back office saw on its cameras. Times are "09:54:00";
+ * every log field is empty until it is filled.
+ */
+export interface StoreLogView {
+  storeId: number;
+  storeName: string;
+  storeColor: string | null;
+  areaId: number | null;
+  areaName: string | null;
+  /** Open that day (not closed for a holiday). */
+  open: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  date: string;
+  openedAt: string | null;
+  closedAt: string | null;
+  cleaningAt: string | null;
+  cleaningNotDone: boolean;
+  inventoryAt: string | null;
+  inventoryNotDone: boolean;
+  depositAt: string | null;
+  depositNotDone: boolean;
+  /** The uniform was right (true) or not (false); null until looked at. */
+  uniformOk: boolean | null;
+  uniformNote: string | null;
+  cameraOffline: boolean;
+  note: string | null;
+  /** How many of the six checks are filled. */
+  done: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+/** A store's log as it is saved (times as "09:54"). */
+export type StoreLogRequest = Pick<StoreLogView, 'openedAt' | 'closedAt' | 'cleaningAt' | 'cleaningNotDone' | 'inventoryAt' | 'inventoryNotDone'
+  | 'depositAt' | 'depositNotDone' | 'uniformOk' | 'uniformNote' | 'cameraOffline' | 'note'>;
+
+/** One person written on the camera team's sheet for the day, with who it most likely is. */
+export interface CameraLine {
+  id: number;
+  /** The store as the sheet writes it ("Rosmeade"). */
+  storeText: string;
+  storeId: number | null;
+  /** The store it is in the app; null when it couldn't be told. */
+  storeName: string | null;
+  /** The name as the sheet writes it. */
+  nameText: string;
+  /** When they were seen ("09:54:00"); null when the sheet gives none. */
+  time: string | null;
+  /** One time written for several people. */
+  sharedTime: boolean;
+  /** Who it is, when only one person fits. */
+  employeeId: number | null;
+  /** Everyone it could be, the best first. */
+  candidates: number[];
+}
+
+/** Someone a camera line can be: the area's store staff and whoever is scheduled there that day. */
+export interface CameraPerson {
+  employeeId: number;
+  name: string;
+  employeeCode: string;
+  /** Where they are scheduled that day; null when they aren't. */
+  storeName: string | null;
+  scheduled: boolean;
+  /** Already clocked in that day at this time; null when not yet. */
+  clockIn: string | null;
+  clockedInBy: string | null;
+}
+
+/** The camera sheet's lines for one day in one area, matched to people; nothing is saved until confirmed. */
+export interface CameraPreview {
+  date: string;
+  areaId: number;
+  areaName: string | null;
+  /** Store rows on the sheet for that day (0: the day isn't on the sheet). */
+  storeRows: number;
+  lines: CameraLine[];
+  people: CameraPerson[];
+}
+
 export interface TimeClockDay {
   date: string;
   today: boolean;

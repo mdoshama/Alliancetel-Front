@@ -13,6 +13,8 @@ import { buildTimeClockPdf, timeClockPdfName } from '../../core/time-clock-pdf';
 import { formatTime } from '../../core/store-hours';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
+import { CameraSheet } from './camera-sheet';
+import { StoreLog } from './store-log';
 
 type Filter = 'all' | 'missing' | 'in' | 'late' | 'out';
 
@@ -30,7 +32,7 @@ const DAYS_AHEAD = 13;
  */
 @Component({
   selector: 'app-time-clock-page',
-  imports: [FormsModule, Modal],
+  imports: [FormsModule, Modal, CameraSheet, StoreLog],
   templateUrl: './time-clock-page.html',
 })
 export class TimeClockPage implements OnInit {
@@ -41,6 +43,10 @@ export class TimeClockPage implements OnInit {
   private readonly live = inject(LiveService);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** The day's clock-ins, or the camera team's sheet (back office and admins). */
+  protected readonly view = signal<'clock' | 'camera'>('clock');
+  /** Camera: the daily store log filled here, or the camera team's Excel sheet uploaded. */
+  protected readonly cameraMode = signal<'log' | 'sheet'>('log');
   protected readonly areas = signal<Area[]>([]);
   protected areaId: number | null = null;
   protected readonly date = signal(today());
