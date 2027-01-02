@@ -31,7 +31,7 @@ import {
 } from '../../core/validation';
 
 /** Roles a Market Manager can give in their areas: everything below their own. */
-const MARKET_MANAGER_GIVES: Role[] = ['MANAGER', 'AREA_MANAGER', 'TRAINER', 'OPERATIONS', 'EMPLOYEE'];
+const MARKET_MANAGER_GIVES: Role[] = ['MANAGER', 'TRAINER', 'OPERATIONS', 'EMPLOYEE'];
 
 @Component({
   selector: 'app-employees-page',
@@ -52,13 +52,12 @@ export class EmployeesPage implements OnInit {
   /** Optional ?store= query param, e.g. when arriving from the Stores page. */
   readonly store = input<string>();
 
-  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'AREA_MANAGER', 'OPERATIONS', 'TRAINER', 'EMPLOYEE', 'BACK_OFFICE'];
+  protected readonly roles: Role[] = ['ADMIN', 'MANAGER', 'MARKET_MANAGER', 'OPERATIONS', 'TRAINER', 'EMPLOYEE', 'BACK_OFFICE'];
   /** Choices in the form: a trainee is an employee in training. */
   protected readonly roleChoices: { value: Role | 'TRAINEE'; label: string }[] = [
     { value: 'ADMIN', label: 'Admin' },
     { value: 'MANAGER', label: 'Manager' },
     { value: 'MARKET_MANAGER', label: 'Market Manager (several areas)' },
-    { value: 'AREA_MANAGER', label: 'Area Manager (works shifts, views the area)' },
     { value: 'OPERATIONS', label: 'Operations (Work / Off, visits any store)' },
     { value: 'TRAINER', label: 'Trainer (Work / Off, visits any store)' },
     { value: 'EMPLOYEE', label: 'Employee' },

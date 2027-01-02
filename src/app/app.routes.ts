@@ -86,17 +86,17 @@ export const routes: Routes = [
         loadComponent: () => import('./features/time-clock/time-clock-page').then((m) => m.TimeClockPage),
       },
       {
-        // HR: payroll (base pay, commission, penalties). Admins and managers; managers see the areas they manage.
+        // HR: payroll (base pay, commission, penalties). Admins only.
         path: 'hr',
         title: 'Payroll · AllianceTel',
-        data: { heading: 'Payroll', roles: ['ADMIN', 'MANAGER'] },
+        data: { heading: 'Payroll', roles: ['ADMIN'] },
         loadComponent: () => import('./features/hr/hr-page').then((m) => m.HrPage),
       },
       {
         // How punctual people are: the charts behind Payroll's "Statistics" button.
         path: 'hr/statistics',
         title: 'Statistics · AllianceTel',
-        data: { heading: 'Statistics', roles: ['ADMIN', 'MANAGER'] },
+        data: { heading: 'Statistics', roles: ['ADMIN'] },
         loadComponent: () => import('./features/hr/hr-stats-page').then((m) => m.HrStatsPage),
       },
       {

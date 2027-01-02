@@ -40,7 +40,10 @@
       @if (pdfBusy() === 'share') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-share"></i> }
       <span class="d-none d-sm-inline ms-1">Share</span>
     </button>
-    <button type="button" class="btn tc-icon-btn" title="Late penalty" [disabled]="!day()" (click)="openPenalty()"><i class="bi bi-cash-coin"></i></button>
+    <!-- The month's late penalties are payroll: admins only -->
+    @if (auth.isAdmin()) {
+      <button type="button" class="btn tc-icon-btn" title="Late penalty" [disabled]="!day()" (click)="openPenalty()"><i class="bi bi-cash-coin"></i></button>
+    }
     <button type="button" class="btn tc-icon-btn" title="Refresh" (click)="load()" [disabled]="loading()"><i class="bi bi-arrow-clockwise"></i></button>
   </div>
 </div>

@@ -30,7 +30,7 @@ describe('Shell', () => {
 
   it('shows managers their team but not areas or the time clock', async () => {
     const { labels } = await renderAs('MANAGER');
-    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Operations', 'Payroll', 'My Pay', 'Stores']);
+    expect(labels).toEqual(['Dashboard', 'Weekly Schedule', 'Change Requests', 'Day-off Requests', 'My Team', 'Messages', 'Operations', 'My Pay', 'Stores']);
   });
 
   it('shows employees only their own pages', async () => {
