@@ -73,7 +73,20 @@
     </div>
   </div>
   @if (cameraMode() === 'log') {
-    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" (changed)="load()" />
+    <!-- Changes to who works (made here or on Clock in) not sent to the team yet -->
+    @if (day(); as d) {
+      @if (d.canChange && d.pendingChanges > 0) {
+        <div class="tc-publish">
+          <i class="bi bi-pencil-square fs-5"></i>
+          <span class="fw-semibold">{{ d.pendingChanges }} {{ d.pendingChanges === 1 ? 'change' : 'changes' }} not sent</span>
+          <button type="button" class="btn btn-light fw-semibold rounded-pill ms-auto px-3" [disabled]="sending()" (click)="publish()">
+            @if (sending()) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-send-fill me-1"></i> }
+            Publish
+          </button>
+        </div>
+      }
+    }
+    <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" />
   } @else {
     <app-camera-sheet [areaId]="areaId" [areaName]="areaName() ?? ''" [date]="date()" (saved)="load()" />
   }
@@ -481,6 +494,34 @@
   <ng-container modal-footer>
     <button type="button" class="btn btn-light" (click)="outOpen.set(false)">Cancel</button>
     <button type="button" class="btn btn-danger px-4" (click)="saveOut()"><i class="bi bi-check-lg me-1"></i>Save</button>
+  </ng-container>
+</app-modal>
+
+<!-- Camera: who is really working at this store -->
+<app-modal [open]="addOpen()" title="Who is working here?" (closed)="addOpen.set(false)">
+  @if (addStore(); as s) {
+    <div class="tc-modal-who" [style.--store-color]="s.storeColor">
+      <span class="tc-store-dot"></span>
+      <div><div class="fw-semibold">{{ s.storeName }}</div><div class="tc-muted">{{ format(date(), { weekday: 'short', month: 'short', day: 'numeric' }) }}</div></div>
+    </div>
+    <div class="tc-search mb-2"><i class="bi bi-search"></i>
+      <input type="search" class="form-control" placeholder="Name or NTID" [ngModel]="addSearch()" (ngModelChange)="addSearch.set($event)" aria-label="Find" />
+    </div>
+    <div class="tc-pick-list">
+      @for (c of addChoices(); track c.row.employeeId) {
+        <button type="button" class="tc-pick" [class.active]="addId() === c.row.employeeId" (click)="addId.set(c.row.employeeId)">
+          <span class="tc-avatar" [class.is-off]="!c.where">{{ initials(c.row.name) }}</span>
+          <span class="fw-semibold">{{ c.row.name }}</span>
+          <span class="tc-pill ms-auto" [class.is-gray]="!c.where" [class.is-blue]="!!c.where">{{ c.where ?? 'Off' }}</span>
+        </button>
+      } @empty {
+        <div class="tc-muted">Nobody found</div>
+      }
+    </div>
+  }
+  <ng-container modal-footer>
+    <button type="button" class="btn btn-light" (click)="addOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary px-4" [disabled]="addId() === null" (click)="saveAdd()"><i class="bi bi-check-lg me-1"></i>Save</button>
   </ng-container>
 </app-modal>
 

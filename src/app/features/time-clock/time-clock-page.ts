@@ -5,7 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { LiveService } from '../../core/live.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { addDays, formatDay, today } from '../../core/date-utils';
-import { Area, OutReason, PenaltyTotal, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
+import { Area, OutReason, PenaltyTotal, StoreLogView, TimeClockDay, TimeClockRow, TimeClockStore, TimeSheetImport } from '../../core/models';
 import { addMinutes, companyNow, lateMinutes, latePenalty, money, ruleSummary } from '../../core/late-penalty';
 import { buildTimeClockImage, timeClockImageName } from '../../core/time-clock-image';
 import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
@@ -115,6 +115,24 @@ export class TimeClockPage implements OnInit {
   protected readonly coverId = signal<number | null>(null);
   protected readonly coverSearch = signal('');
 
+  /** Camera: adding who is really working at a store (someone covering, someone who came in on a day off). */
+  protected readonly addOpen = signal(false);
+  protected readonly addStore = signal<StoreLogView | null>(null);
+  protected readonly addId = signal<number | null>(null);
+  protected readonly addSearch = signal('');
+  /** Who can be added there: the store's area; people not working first, then people at another store. */
+  protected readonly addChoices = computed(() => {
+    const d = this.day();
+    const store = this.addStore();
+    if (!d || !store) return [];
+    const q = this.addSearch().trim().toLowerCase();
+    const ok = (x: TimeClockRow) =>
+      x.areaId === store.areaId && (!q || x.name.toLowerCase().includes(q) || x.employeeCode.toLowerCase().includes(q));
+    const off = [...d.others, ...d.out].filter(ok).map((x) => ({ row: x, where: null as string | null }));
+    const working = d.rows.filter((x) => ok(x) && x.storeId !== store.storeId).map((x) => ({ row: x, where: x.storeName }));
+    return [...off, ...working];
+  });
+
   /** Putting someone to work at a store (added, moved, back on). */
   protected readonly placeOpen = signal(false);
   protected readonly placeRow = signal<TimeClockRow | null>(null);
@@ -190,7 +208,7 @@ export class TimeClockPage implements OnInit {
     this.load();
     // Another screen clocked someone in or changed the day: show it here too (unless a dialog is open).
     this.live.on(['timeclock', 'people', 'schedule'], this.destroyRef, () => {
-      if (!this.editOpen() && !this.outOpen() && !this.placeOpen() && !this.lateOpen() && !this.penaltyOpen() && !this.importOpen()) this.load();
+      if (!this.editOpen() && !this.outOpen() && !this.placeOpen() && !this.lateOpen() && !this.penaltyOpen() && !this.importOpen() && !this.addOpen()) this.load();
     });
   }
 
@@ -475,6 +493,26 @@ export class TimeClockPage implements OnInit {
       this.placeOpen.set(false);
       const store = this.day()?.stores.find((s) => s.id === storeId)?.name ?? '';
       this.toast.success(`${r.name} · ${store}`);
+      this.load();
+    });
+  }
+
+  /** Camera: someone else is working at this store. Pick who; the published schedule changes with it. */
+  protected openAdd(store: StoreLogView): void {
+    this.addStore.set(store);
+    this.addId.set(null);
+    this.addSearch.set('');
+    this.addOpen.set(true);
+  }
+
+  protected saveAdd(): void {
+    const store = this.addStore();
+    const employeeId = this.addId();
+    if (!store || employeeId === null) return;
+    const who = this.addChoices().find((c) => c.row.employeeId === employeeId)?.row.name ?? '';
+    this.api.placeOnDay({ employeeId, date: this.date(), storeId: store.storeId }).subscribe(() => {
+      this.addOpen.set(false);
+      this.toast.success(`${who} · ${store.storeName}`);
       this.load();
     });
   }

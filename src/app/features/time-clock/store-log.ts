@@ -23,8 +23,9 @@ const TOTAL = 6;
 /**
  * Time Clock › Camera: the daily store log. Back office watches each store's cameras and fills one card per store
  * here, in place of the camera team's Excel sheet: who came in and left (their clock-in and clock-out), when the
- * store opened and closed, cleaning, inventory, deposit and the uniform. Every field saves as soon as it is
- * left; a count on each card shows what is still missing.
+ * store opened and closed, cleaning, inventory, deposit and the uniform. When the person on camera isn't the one
+ * scheduled, they are swapped from the card too, which changes the published schedule. Every field saves as soon
+ * as it is left; a count on each card shows what is still missing.
  */
 @Component({
   selector: 'app-store-log',
@@ -84,7 +85,7 @@ const TOTAL = 6;
 
           <!-- Who came in and left -->
           @if (peopleAt(s.storeId); as people) {
-            @if (people.length) {
+            @if (people.length || (canChange() && s.open)) {
               <div class="sl-people">
                 @for (r of people; track r.employeeId) {
                   <div class="tc-row sl-person">
@@ -95,6 +96,7 @@ const TOTAL = 6;
                         @if (r.clockIn && r.minutesLate > 0) { <span class="tc-pill is-amber">{{ r.minutesLate }} min late</span> }
                         @else if (r.clockIn) { <span class="tc-pill is-green">On time</span> }
                         @else { <span class="tc-pill is-gray">Not in yet</span> }
+                        @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
                       </div>
                     </div>
                     <div class="sl-times">
@@ -106,7 +108,19 @@ const TOTAL = 6;
                         <input #outEl type="time" class="form-control sl-time" [value]="hm(r.clockOut)" [disabled]="!canEdit() || !r.clockIn || busyPerson() === r.employeeId"
                                (blur)="setOut(r, outEl)" (keydown.enter)="outEl.blur()" [attr.aria-label]="'Clock out, ' + r.name" />
                       </label>
+                      <!-- Not coming (off, sick, no show): take them off the day and pick who covers -->
+                      @if (canChange() && r.scheduled && !r.clockIn) {
+                        <button type="button" class="btn tc-icon-btn text-danger align-self-end" title="Not coming · who covers?" [attr.aria-label]="r.name + ' is not coming'"
+                                (click)="out.emit(r)"><i class="bi bi-person-x"></i></button>
+                      }
                     </div>
+                  </div>
+                }
+                @if (canChange() && s.open) {
+                  <div class="tc-row">
+                    <button type="button" class="btn btn-outline-primary rounded-pill fw-semibold" (click)="add.emit(s)">
+                      <i class="bi bi-person-plus me-1"></i>Add who is working here
+                    </button>
                   </div>
                 }
               </div>
@@ -168,8 +182,14 @@ export class StoreLog {
   readonly date = input.required<string>();
   /** The day's clock-ins (from the page), for who came in and left at each store. */
   readonly day = input<TimeClockDay | null>(null);
+  /** Who works that day can be changed from here (today or later, on a published schedule). */
+  readonly canChange = input(false);
   /** A clock-in or clock-out was saved: the page should load the day again. */
   readonly changed = output<void>();
+  /** Someone scheduled here isn't coming: the page asks why and who covers (the published schedule changes). */
+  readonly out = output<TimeClockRow>();
+  /** Someone else is working at this store: the page asks who (the published schedule changes). */
+  readonly add = output<StoreLogView>();
 
   protected readonly checks = CHECKS;
   protected readonly total = TOTAL;
