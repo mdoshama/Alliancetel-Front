@@ -28,13 +28,6 @@
   }
 
   <div class="d-flex gap-2 ms-auto">
-    @if (canClock()) {
-      <input #sheetFile type="file" class="d-none" accept=".xls,.html,.htm" (change)="uploadSheet(sheetFile)" aria-label="Time clock sheet" />
-      <button type="button" class="btn btn-success rounded-pill px-3" [disabled]="importBusy()" (click)="sheetFile.click()" title="Upload the time clock sheet">
-        @if (importBusy()) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-upload"></i> }
-        <span class="d-none d-sm-inline ms-1">NTID sheet</span>
-      </button>
-    }
     <button type="button" class="btn btn-dark rounded-pill px-3" [disabled]="!day() || pdfBusy() !== null" (click)="downloadPdf()" title="Download PDF">
       @if (pdfBusy() === 'download') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
       <span class="d-none d-sm-inline ms-1">PDF</span>
@@ -53,16 +46,7 @@
 </div>
 
 @if (view() === 'camera') {
-  <!-- The daily store log, filled here; or the camera team's Excel sheet, uploaded -->
-  @if (day()?.canEdit) {
-  <div class="d-flex mb-3">
-    <div class="hr-sort" role="group" aria-label="Camera">
-      <button type="button" class="hr-sort-btn" [class.active]="cameraMode() === 'log'" (click)="cameraMode.set('log')"><i class="bi bi-ui-checks-grid"></i> Daily log</button>
-      <button type="button" class="hr-sort-btn" [class.active]="cameraMode() === 'sheet'" (click)="cameraMode.set('sheet')"><i class="bi bi-upload"></i> Upload sheet</button>
-    </div>
-  </div>
-  }
-  @if (cameraMode() === 'log' || !day()?.canEdit) {
+  <!-- The daily store log, filled here -->
     <!-- Changes to who works (made here or on Clock in) not sent to the team yet -->
     @if (day(); as d) {
       @if (d.canChange && d.pendingChanges > 0) {
@@ -77,9 +61,6 @@
       }
     }
     <app-store-log [areaId]="areaId" [date]="date()" [day]="day()" [canChange]="canChange()" (changed)="load()" (out)="openOut($event)" (add)="openAdd($event)" (back)="sendBack($event)" />
-  } @else {
-    <app-camera-sheet [areaId]="areaId" [areaName]="areaName() ?? ''" [date]="date()" (saved)="load()" />
-  }
 } @else if (day(); as d) {
   <!-- Changes not sent yet -->
   @if (d.canChange && d.pendingChanges > 0) {

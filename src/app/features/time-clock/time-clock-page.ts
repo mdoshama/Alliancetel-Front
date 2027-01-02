@@ -12,7 +12,6 @@ import { downloadBlob, sharePdf } from '../../core/schedule-pdf';
 import { formatTime } from '../../core/store-hours';
 import { ToastService } from '../../core/toast.service';
 import { Modal } from '../../shared/modal';
-import { CameraSheet } from './camera-sheet';
 import { StoreLog } from './store-log';
 import { StoreReport, buildStoreReportPdf, storeReport, storeReportName } from './store-report';
 import { buildStoreReportImage } from './store-report-image';
@@ -33,7 +32,7 @@ const DAYS_AHEAD = 13;
  */
 @Component({
   selector: 'app-time-clock-page',
-  imports: [FormsModule, Modal, CameraSheet, StoreLog],
+  imports: [FormsModule, Modal, StoreLog],
   templateUrl: './time-clock-page.html',
 })
 export class TimeClockPage implements OnInit {
