@@ -1076,6 +1076,10 @@ export interface TimeClockRow {
   cameraOut: string | null;
   /** Minutes late by the camera time. */
   cameraLate: number;
+  /** Their uniform on camera: right (true), something missing (false); null until looked at. */
+  uniformOk: boolean | null;
+  /** What was missing: "SHIRT", "JACKET", "PANT", "SHOES", "NAME_TAG". */
+  uniformMissing: string[];
 }
 
 /** The company's late penalty rule, set by an admin. */
@@ -1196,7 +1200,7 @@ export interface TimeSheetImport {
 
 /**
  * A store's log for one day (Time Clock › Camera): what back office saw on its cameras. Times are "09:54:00";
- * every log field is empty until it is filled.
+ * every log field is empty until it is filled. Who came in and each person's uniform are per person (TimeClockRow).
  */
 export interface StoreLogView {
   storeId: number;
@@ -1209,28 +1213,28 @@ export interface StoreLogView {
   opensAt: string | null;
   closesAt: string | null;
   date: string;
-  openedAt: string | null;
-  closedAt: string | null;
   cleaningAt: string | null;
   cleaningNotDone: boolean;
+  /** What the cleaning was: "SWEEP", "MOP", "DUST", "TRASH", "DEEP_CLEAN". */
+  cleaningTypes: string[];
   inventoryAt: string | null;
   inventoryNotDone: boolean;
   depositAt: string | null;
   depositNotDone: boolean;
-  /** The uniform was right (true) or not (false); null until looked at. */
-  uniformOk: boolean | null;
-  uniformNote: string | null;
+  /** Who made the deposit. */
+  depositById: number | null;
+  depositByName: string | null;
   cameraOffline: boolean;
   note: string | null;
-  /** How many of the six checks are filled. */
+  /** How many of the three checks are filled (cleaning, inventory, deposit). */
   done: number;
   updatedBy: string | null;
   updatedAt: string | null;
 }
 
 /** A store's log as it is saved (times as "09:54"). */
-export type StoreLogRequest = Pick<StoreLogView, 'openedAt' | 'closedAt' | 'cleaningAt' | 'cleaningNotDone' | 'inventoryAt' | 'inventoryNotDone'
-  | 'depositAt' | 'depositNotDone' | 'uniformOk' | 'uniformNote' | 'cameraOffline' | 'note'>;
+export type StoreLogRequest = Pick<StoreLogView, 'cleaningAt' | 'cleaningNotDone' | 'cleaningTypes' | 'inventoryAt' | 'inventoryNotDone'
+  | 'depositAt' | 'depositNotDone' | 'depositById' | 'cameraOffline' | 'note'>;
 
 /** One person written on the camera team's sheet for the day, with who it most likely is. */
 export interface CameraLine {

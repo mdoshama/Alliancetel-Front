@@ -43,8 +43,11 @@ export class TimeClockPage implements OnInit {
   private readonly live = inject(LiveService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** The day's clock-ins, or the camera team's sheet (back office and admins). */
-  protected readonly view = signal<'clock' | 'camera'>('clock');
+  /**
+   * Time Clock is the Camera's daily store log now. The older list of clock-ins ('clock') is kept in the page but
+   * no longer offered: nothing switches to it.
+   */
+  protected readonly view = signal<'clock' | 'camera'>('camera');
   /** Camera: the daily store log filled here, or the camera team's Excel sheet uploaded. */
   protected readonly cameraMode = signal<'log' | 'sheet'>('log');
   protected readonly areas = signal<Area[]>([]);

@@ -8,7 +8,7 @@ const row = (over: Partial<TimeClockRow>): TimeClockRow => ({
   storeColor: '#2563eb', scheduled: true, opensAt: '10:00:00', entryId: null, clockIn: null, clockOut: null,
   clockedInBy: null, clockedOutBy: null, note: null, minutesLate: 0, missing: false, hoursWorked: null,
   role: 'EMPLOYEE', trainee: false, areaId: 1, homeStoreId: 1, dayNote: null, changed: false, penalty: null,
-  penaltyWaived: false, penaltyNote: null, cameraEntryId: null, cameraIn: null, cameraOut: null, cameraLate: 0, ...over,
+  penaltyWaived: false, penaltyNote: null, cameraEntryId: null, cameraIn: null, cameraOut: null, cameraLate: 0, uniformOk: null, uniformMissing: [], ...over,
 });
 
 describe('time clock PDF', () => {

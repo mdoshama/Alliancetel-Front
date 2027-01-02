@@ -2,32 +2,45 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { today } from '../../core/date-utils';
-import { StoreLogView, TimeClockDay, TimeClockRow } from '../../core/models';
 import { money } from '../../core/late-penalty';
+import { StoreLogView, TimeClockDay, TimeClockRow } from '../../core/models';
 import { formatTime } from '../../core/store-hours';
 import { ToastService } from '../../core/toast.service';
 
 type Show = 'all' | 'todo' | 'done';
-/** The checks that are a time, with "Not done" where the camera may show it never happened. */
-type TimeCheck = 'opened' | 'cleaning' | 'inventory' | 'deposit' | 'closed';
+/** The store's checks: each is a time, or "Not done" when the camera shows it never happened. */
+type Check = 'cleaning' | 'inventory' | 'deposit';
 
-const CHECKS: { id: TimeCheck; label: string; icon: string; canSkip: boolean }[] = [
-  { id: 'opened', label: 'Opened', icon: 'bi-door-open', canSkip: false },
-  { id: 'cleaning', label: 'Cleaning', icon: 'bi-stars', canSkip: true },
-  { id: 'inventory', label: 'Inventory', icon: 'bi-box-seam', canSkip: true },
-  { id: 'deposit', label: 'Deposit', icon: 'bi-safe', canSkip: true },
-  { id: 'closed', label: 'Closed', icon: 'bi-door-closed', canSkip: false },
+const CHECKS: { id: Check; label: string; icon: string }[] = [
+  { id: 'cleaning', label: 'Cleaning', icon: 'bi-stars' },
+  { id: 'inventory', label: 'Inventory', icon: 'bi-box-seam' },
+  { id: 'deposit', label: 'Deposit', icon: 'bi-safe' },
 ];
-/** How many checks a store has in all (the five times and the uniform). */
-const TOTAL = 6;
+/** What the cleaning was (several can be ticked). */
+const CLEANING: { id: string; label: string }[] = [
+  { id: 'SWEEP', label: 'Sweep' },
+  { id: 'MOP', label: 'Mop' },
+  { id: 'DUST', label: 'Dusting' },
+  { id: 'TRASH', label: 'Trash' },
+  { id: 'DEEP_CLEAN', label: 'Deep clean' },
+];
+/** The parts of the uniform that can be marked missing, per person. */
+const UNIFORM: { id: string; label: string }[] = [
+  { id: 'SHIRT', label: 'Shirt' },
+  { id: 'JACKET', label: 'Jacket' },
+  { id: 'PANT', label: 'Pant' },
+  { id: 'SHOES', label: 'Shoes' },
+  { id: 'NAME_TAG', label: 'Name tag' },
+];
 
 /**
  * Time Clock › Camera: the daily store log. Back office watches each store's cameras and fills one card per store
- * here, in place of the camera team's Excel sheet: who came in and left (the camera time, kept apart from the
- * person's own clock-in by NTID, and where the late penalty comes from), when the
- * store opened and closed, cleaning, inventory, deposit and the uniform. When the person on camera isn't the one
- * scheduled, they are swapped from the card too, which changes the published schedule. Every field saves as soon
- * as it is left; a count on each card shows what is still missing.
+ * here, in place of the camera team's Excel sheet. Per person: when the camera showed them come in and leave (the
+ * camera time, kept apart from their own clock-in by NTID, and where the late penalty comes from) and their
+ * uniform (right, or what is missing). Per store: the cleaning (what kind, and when), the inventory, and the
+ * deposit (who made it, and when). When the person on camera isn't the one scheduled, they are swapped from the
+ * card too, which changes the published schedule. Every field saves as soon as it is left; a count on each card
+ * shows what is still missing.
  */
 @Component({
   selector: 'app-store-log',
@@ -39,19 +52,26 @@ const TOTAL = 6;
     .sl-field { display: flex; flex-direction: column; gap: 0.15rem; }
     .sl-field > span { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--at-muted); }
     .sl-time { width: 124px; }
-    .sl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 0.6rem; padding: 0.85rem 1rem; }
-    .sl-tile { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.7rem; border-radius: 0.9rem;
+    .sl-uni { flex: 1 1 100%; }
+    .sl-uni > summary { list-style: none; cursor: pointer; display: inline-flex; }
+    .sl-uni > summary::-webkit-details-marker { display: none; }
+    .sl-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .sl-uni .sl-chips { margin-top: 0.5rem; }
+    .sl-chip { border-radius: 999px; font-weight: 600; font-size: 0.82rem; padding: 0.25rem 0.7rem;
+      border: 1.5px solid var(--at-hairline, rgba(120, 120, 128, 0.3)); background: transparent; color: inherit; }
+    .sl-chip.is-on { border-color: var(--at-primary, #0071e3); background: rgba(0, 113, 227, 0.1); color: var(--at-primary, #0071e3); }
+    .sl-chip.is-good { border-color: var(--at-green, #248a3d); background: rgba(36, 138, 61, 0.1); color: var(--at-green, #248a3d); }
+    .sl-chip.is-bad { border-color: var(--at-red, #ff3b30); background: rgba(255, 59, 48, 0.1); color: var(--at-red, #ff3b30); }
+    .sl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.6rem; padding: 0.85rem 1rem; }
+    .sl-tile { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem; border-radius: 0.9rem;
       border: 1.5px solid var(--at-hairline, rgba(120, 120, 128, 0.25)); background: var(--bs-body-bg, #fff); }
     .sl-tile.is-done { border-color: var(--at-green, #248a3d); background: rgba(36, 138, 61, 0.06); }
     .sl-tile.is-no { border-color: var(--at-red, #ff3b30); background: rgba(255, 59, 48, 0.06); }
     .sl-tile-head { display: flex; align-items: center; gap: 0.4rem; font-weight: 700; }
     .sl-tile-head .bi-check-circle-fill { color: var(--at-green, #248a3d); }
     .sl-tile-head .bi-x-circle-fill { color: var(--at-red, #ff3b30); }
-    .sl-skip { border-radius: 999px; font-weight: 600; font-size: 0.8rem; padding: 0.2rem 0.6rem; }
-    .sl-uniform { display: flex; gap: 0.4rem; }
-    .sl-uniform .btn { flex: 1 1 0; border-radius: 999px; font-weight: 700; }
+    .sl-skip { border-radius: 999px; font-weight: 600; font-size: 0.8rem; padding: 0.2rem 0.6rem; align-self: flex-start; }
     .sl-note { padding: 0 1rem 0.9rem; }
-    .sl-wide { grid-column: 1 / -1; }
   `,
   template: `
     @if (loading() && !logs().length) {
@@ -85,7 +105,7 @@ const TOTAL = 6;
             </span>
           </header>
 
-          <!-- Who came in and left -->
+          <!-- Who the camera showed: in, out, uniform -->
           @if (peopleAt(s.storeId); as people) {
             @if (people.length || (canChange() && s.open)) {
               <div class="sl-people">
@@ -101,9 +121,9 @@ const TOTAL = 6;
                         }
                         @else if (r.cameraIn) { <span class="tc-pill is-green">On time</span> }
                         @else { <span class="tc-pill is-gray">Not seen yet</span> }
+                        @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
                         <!-- Their own clock-in by NTID, for comparison only -->
                         @if (r.clockIn) { <span class="tc-muted" title="Their own clock-in (NTID)"><i class="bi bi-person-badge"></i> {{ hours(r.clockIn) }}</span> }
-                        @if (r.dayNote) { <span class="tc-pill is-blue"><i class="bi bi-arrow-left-right"></i> {{ r.dayNote }}</span> }
                       </div>
                     </div>
                     <div class="sl-times">
@@ -121,6 +141,26 @@ const TOTAL = 6;
                                 (click)="out.emit(r)"><i class="bi bi-person-x"></i></button>
                       }
                     </div>
+                    <!-- Uniform: right, or what is missing (once the camera time is in) -->
+                    @if (r.cameraEntryId !== null) {
+                      <details class="sl-uni">
+                        <summary>
+                          <span class="tc-pill" [class.is-green]="r.uniformOk === true" [class.is-red]="r.uniformOk === false" [class.is-gray]="r.uniformOk === null">
+                            <i class="bi bi-person-badge"></i> {{ uniformText(r) }} <i class="bi bi-chevron-down"></i>
+                          </span>
+                        </summary>
+                        <div class="sl-chips">
+                          <button type="button" class="sl-chip" [class.is-good]="r.uniformOk === true" [disabled]="!canEdit() || busyPerson() === r.employeeId"
+                                  (click)="setUniformOk(r)"><i class="bi bi-check-lg"></i> All right</button>
+                          @for (u of uniform; track u.id) {
+                            <button type="button" class="sl-chip" [class.is-bad]="r.uniformMissing.includes(u.id)" [disabled]="!canEdit() || busyPerson() === r.employeeId"
+                                    [attr.aria-pressed]="r.uniformMissing.includes(u.id)" (click)="toggleMissing(r, u.id)">
+                              @if (r.uniformMissing.includes(u.id)) { <i class="bi bi-x-lg"></i> } {{ u.label }}
+                            </button>
+                          }
+                        </div>
+                      </details>
+                    }
                   </div>
                 }
                 @if (canChange() && s.open) {
@@ -143,27 +183,30 @@ const TOTAL = 6;
                   @if (timeOf(s, c.id)) { <i class="bi bi-check-circle-fill ms-auto"></i> }
                   @else if (skipped(s, c.id)) { <i class="bi bi-x-circle-fill ms-auto"></i> }
                 </div>
-                <input #timeEl type="time" class="form-control" [value]="hm(timeOf(s, c.id))" [disabled]="!canEdit() || skipped(s, c.id)"
-                       (blur)="setTime(s, c.id, timeEl.value)" (keydown.enter)="timeEl.blur()" [attr.aria-label]="c.label + ', ' + s.storeName" />
-                @if (c.canSkip) {
-                  <button type="button" class="btn sl-skip" [class.btn-danger]="skipped(s, c.id)" [class.btn-outline-secondary]="!skipped(s, c.id)"
-                          [disabled]="!canEdit()" (click)="toggleSkip(s, c.id)">Not done</button>
+                @if (c.id === 'cleaning') {
+                  <!-- What kind of cleaning -->
+                  <div class="sl-chips">
+                    @for (k of cleaning; track k.id) {
+                      <button type="button" class="sl-chip" [class.is-on]="s.cleaningTypes.includes(k.id)" [attr.aria-pressed]="s.cleaningTypes.includes(k.id)"
+                              [disabled]="!canEdit() || s.cleaningNotDone" (click)="toggleCleaning(s, k.id)">{{ k.label }}</button>
+                    }
+                  </div>
                 }
+                <input #timeEl type="time" class="form-control" [value]="hm(timeOf(s, c.id))" [disabled]="!canEdit() || skipped(s, c.id)"
+                       (blur)="setTime(s, c.id, timeEl.value)" (keydown.enter)="timeEl.blur()" [attr.aria-label]="c.label + ' time, ' + s.storeName" />
+                @if (c.id === 'deposit') {
+                  <!-- Who made the deposit -->
+                  <select #byEl class="form-select" [disabled]="!canEdit() || s.depositNotDone" (change)="setDepositBy(s, byEl.value)" [attr.aria-label]="'Deposit by, ' + s.storeName">
+                    <option value="" [selected]="s.depositById === null">By whom?</option>
+                    @for (p of depositChoices(s); track p.id) {
+                      <option [value]="p.id" [selected]="s.depositById === p.id">{{ p.name }}</option>
+                    }
+                  </select>
+                }
+                <button type="button" class="btn sl-skip" [class.btn-danger]="skipped(s, c.id)" [class.btn-outline-secondary]="!skipped(s, c.id)"
+                        [disabled]="!canEdit()" (click)="toggleSkip(s, c.id)">Not done</button>
               </div>
             }
-            <div class="sl-tile" [class.is-done]="s.uniformOk === true" [class.is-no]="s.uniformOk === false">
-              <div class="sl-tile-head"><i class="bi bi-person-badge"></i><span>Uniform</span></div>
-              <div class="sl-uniform">
-                <button type="button" class="btn" [class.btn-success]="s.uniformOk === true" [class.btn-outline-secondary]="s.uniformOk !== true"
-                        [disabled]="!canEdit()" (click)="setUniform(s, true)" aria-label="Uniform right"><i class="bi bi-check-lg"></i></button>
-                <button type="button" class="btn" [class.btn-danger]="s.uniformOk === false" [class.btn-outline-secondary]="s.uniformOk !== false"
-                        [disabled]="!canEdit()" (click)="setUniform(s, false)" aria-label="Uniform wrong"><i class="bi bi-x-lg"></i></button>
-              </div>
-              @if (s.uniformOk === false) {
-                <input #uniEl type="text" class="form-control" maxlength="120" placeholder="What was wrong" [value]="s.uniformNote ?? ''" [disabled]="!canEdit()"
-                       (change)="patch(s, { uniformNote: uniEl.value.trim() || null })" aria-label="What was wrong with the uniform" />
-              }
-            </div>
           </div>
           <div class="sl-note d-flex flex-wrap align-items-center gap-3">
             <input #noteEl type="text" class="form-control flex-fill" style="min-width: 200px" maxlength="255" placeholder="Note" [value]="s.note ?? ''" [disabled]="!canEdit()"
@@ -187,11 +230,11 @@ export class StoreLog {
   /** The page's area filter; null = every area. */
   readonly areaId = input.required<number | null>();
   readonly date = input.required<string>();
-  /** The day's clock-ins (from the page), for who came in and left at each store. */
+  /** The day's people (from the page): who works at each store, with their camera times. */
   readonly day = input<TimeClockDay | null>(null);
   /** Who works that day can be changed from here (today or later, on a published schedule). */
   readonly canChange = input(false);
-  /** A clock-in or clock-out was saved: the page should load the day again. */
+  /** A camera time or a uniform was saved: the page should load the day again. */
   readonly changed = output<void>();
   /** Someone scheduled here isn't coming: the page asks why and who covers (the published schedule changes). */
   readonly out = output<TimeClockRow>();
@@ -199,7 +242,9 @@ export class StoreLog {
   readonly add = output<StoreLogView>();
 
   protected readonly checks = CHECKS;
-  protected readonly total = TOTAL;
+  protected readonly cleaning = CLEANING;
+  protected readonly uniform = UNIFORM;
+  protected readonly total = CHECKS.length;
   protected readonly hours = formatTime;
   protected readonly money = money;
   protected readonly logs = signal<StoreLogView[]>([]);
@@ -211,12 +256,12 @@ export class StoreLog {
 
   /** Back office and admins fill it, for today and earlier days. */
   protected readonly canEdit = computed(() => !!this.day()?.canEdit && this.date() <= today());
-  protected readonly doneCount = computed(() => this.logs().filter((s) => s.done === TOTAL).length);
+  protected readonly doneCount = computed(() => this.logs().filter((s) => s.done === this.total).length);
   protected readonly shown = computed(() => {
     const show = this.show();
-    return this.logs().filter((s) => show === 'all' || (show === 'done') === (s.done === TOTAL));
+    return this.logs().filter((s) => show === 'all' || (show === 'done') === (s.done === this.total));
   });
-  /** Who works at each store that day, and anyone else clocked in there. */
+  /** Who works at each store that day, and anyone else seen or clocked in there. */
   private readonly byStore = computed(() => {
     const map = new Map<number, TimeClockRow[]>();
     const d = this.day();
@@ -269,34 +314,48 @@ export class StoreLog {
 
   // ---------- The store's checks ----------
 
-  protected timeOf(s: StoreLogView, check: TimeCheck): string | null {
-    return check === 'opened' ? s.openedAt : check === 'closed' ? s.closedAt
-      : check === 'cleaning' ? s.cleaningAt : check === 'inventory' ? s.inventoryAt : s.depositAt;
+  protected timeOf(s: StoreLogView, check: Check): string | null {
+    return check === 'cleaning' ? s.cleaningAt : check === 'inventory' ? s.inventoryAt : s.depositAt;
   }
 
-  protected skipped(s: StoreLogView, check: TimeCheck): boolean {
-    return check === 'cleaning' ? s.cleaningNotDone : check === 'inventory' ? s.inventoryNotDone : check === 'deposit' ? s.depositNotDone : false;
+  protected skipped(s: StoreLogView, check: Check): boolean {
+    return check === 'cleaning' ? s.cleaningNotDone : check === 'inventory' ? s.inventoryNotDone : s.depositNotDone;
   }
 
-  protected setTime(s: StoreLogView, check: TimeCheck, value: string): void {
+  protected setTime(s: StoreLogView, check: Check, value: string): void {
     const time = value || null;
     // Saved when the field is left (not on every digit typed), and only when it changed.
     if (time === (this.hm(this.timeOf(s, check)) || null)) return;
-    this.patch(s, check === 'opened' ? { openedAt: time } : check === 'closed' ? { closedAt: time }
-      : check === 'cleaning' ? { cleaningAt: time } : check === 'inventory' ? { inventoryAt: time } : { depositAt: time });
+    this.patch(s, check === 'cleaning' ? { cleaningAt: time } : check === 'inventory' ? { inventoryAt: time } : { depositAt: time });
   }
 
   /** "Not done": the camera shows it never happened. Tapping it again clears it. */
-  protected toggleSkip(s: StoreLogView, check: TimeCheck): void {
+  protected toggleSkip(s: StoreLogView, check: Check): void {
     const on = !this.skipped(s, check);
-    this.patch(s, check === 'cleaning' ? { cleaningNotDone: on, cleaningAt: null }
-      : check === 'inventory' ? { inventoryNotDone: on, inventoryAt: null } : { depositNotDone: on, depositAt: null });
+    this.patch(s, check === 'cleaning' ? { cleaningNotDone: on, cleaningAt: null, cleaningTypes: [] }
+      : check === 'inventory' ? { inventoryNotDone: on, inventoryAt: null }
+        : { depositNotDone: on, depositAt: null, depositById: null, depositByName: null });
   }
 
-  /** Right or wrong; tapping the chosen one again clears it. */
-  protected setUniform(s: StoreLogView, ok: boolean): void {
-    const uniformOk = s.uniformOk === ok ? null : ok;
-    this.patch(s, { uniformOk, uniformNote: uniformOk === false ? s.uniformNote : null });
+  /** Ticks or unticks a kind of cleaning (sweep, mop...). */
+  protected toggleCleaning(s: StoreLogView, kind: string): void {
+    const has = s.cleaningTypes.includes(kind);
+    this.patch(s, { cleaningTypes: has ? s.cleaningTypes.filter((k) => k !== kind) : [...s.cleaningTypes, kind] });
+  }
+
+  /** Who can have made the deposit: the people at the store that day (and whoever is already saved). */
+  protected depositChoices(s: StoreLogView): { id: number; name: string }[] {
+    const list = this.peopleAt(s.storeId).map((r) => ({ id: r.employeeId, name: r.name }));
+    if (s.depositById !== null && !list.some((p) => p.id === s.depositById)) {
+      list.push({ id: s.depositById, name: s.depositByName ?? '' });
+    }
+    return list;
+  }
+
+  protected setDepositBy(s: StoreLogView, value: string): void {
+    const id = value ? Number(value) : null;
+    if (id === s.depositById) return;
+    this.patch(s, { depositById: id, depositByName: this.depositChoices(s).find((p) => p.id === id)?.name ?? null });
   }
 
   /** Changes the store's log and saves it straight away. */
@@ -306,16 +365,14 @@ export class StoreLog {
     this.logs.update((list) => list.map((x) => (x.storeId === s.storeId ? next : x)));
     this.saving.set(s.storeId);
     this.api.saveStoreLog(s.storeId, this.date(), {
-      openedAt: this.hm(next.openedAt) || null,
-      closedAt: this.hm(next.closedAt) || null,
       cleaningAt: this.hm(next.cleaningAt) || null,
       cleaningNotDone: next.cleaningNotDone,
+      cleaningTypes: next.cleaningTypes,
       inventoryAt: this.hm(next.inventoryAt) || null,
       inventoryNotDone: next.inventoryNotDone,
       depositAt: this.hm(next.depositAt) || null,
       depositNotDone: next.depositNotDone,
-      uniformOk: next.uniformOk,
-      uniformNote: next.uniformNote,
+      depositById: next.depositById,
       cameraOffline: next.cameraOffline,
       note: next.note,
     }).subscribe({
@@ -331,7 +388,41 @@ export class StoreLog {
     });
   }
 
-  // ---------- Who came in and left ----------
+  // ---------- Each person: uniform ----------
+
+  /** "Uniform", "Uniform right", or what is missing ("No jacket, name tag"). */
+  protected uniformText(r: TimeClockRow): string {
+    if (r.uniformOk === true) return 'Uniform right';
+    if (r.uniformOk === false) {
+      return 'No ' + UNIFORM.filter((u) => r.uniformMissing.includes(u.id)).map((u) => u.label.toLowerCase()).join(', ');
+    }
+    return 'Uniform';
+  }
+
+  /** "All right": nothing missing. Tapping it again clears the uniform (not looked at). */
+  protected setUniformOk(r: TimeClockRow): void {
+    this.saveUniform(r, r.uniformOk === true ? null : true, []);
+  }
+
+  /** Marks a part of the uniform as missing, or no longer missing. */
+  protected toggleMissing(r: TimeClockRow, part: string): void {
+    const missing = r.uniformMissing.includes(part) ? r.uniformMissing.filter((p) => p !== part) : [...r.uniformMissing, part];
+    this.saveUniform(r, missing.length ? false : null, missing);
+  }
+
+  private saveUniform(r: TimeClockRow, ok: boolean | null, missing: string[]): void {
+    if (r.cameraEntryId === null || !this.canEdit()) return;
+    this.busyPerson.set(r.employeeId);
+    this.api.cameraUniform(r.cameraEntryId, { ok, missing }).subscribe({
+      next: () => {
+        this.busyPerson.set(null);
+        this.changed.emit();
+      },
+      error: () => this.busyPerson.set(null),
+    });
+  }
+
+  // ---------- Each person: when the camera showed them come in and leave ----------
 
   /**
    * The camera "in" time typed for someone: saved on the camera record (never on their own clock-in by NTID), and

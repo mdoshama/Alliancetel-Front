@@ -414,6 +414,10 @@ export class ApiService {
   cameraClock(body: { employeeId: number; date: string; clockIn: string; clockOut: string | null }): Observable<TimeClockRow> {
     return this.http.put<TimeClockRow>(`${this.base}/time-clock/camera/entry`, body);
   }
+  /** Someone's uniform on camera that day: right, or what is missing (both empty clears it). */
+  cameraUniform(cameraEntryId: number, body: { ok: boolean | null; missing: string[] }): Observable<TimeClockRow> {
+    return this.http.put<TimeClockRow>(`${this.base}/time-clock/camera/entry/${cameraEntryId}/uniform`, body);
+  }
   /** Removes a camera time entered by mistake. */
   cameraRemove(cameraEntryId: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/time-clock/camera/entry/${cameraEntryId}`);
